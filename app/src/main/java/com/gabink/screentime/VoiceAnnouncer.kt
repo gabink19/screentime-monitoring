@@ -1,0 +1,180 @@
+package com.gabink.screentime
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Speaks Indonesian countdown announcements using Android TextToSpeech,
+ * ducking background game/video audio and falling back cleanly if TTS is unavailable.
+ */
+class VoiceAnnouncer(context: Context) : TextToSpeech.OnInitListener {
+
+    private data class PendingSpeech(
+        val text: String,
+        val onComplete: (() -> Unit)?
+    )
+
+    private val appContext = context.applicationContext
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val completionCallbacks = ConcurrentHashMap<String, () -> Unit>()
+    private val pendingQueue = ArrayDeque<PendingSpeech>()
+
+    private var tts: TextToSpeech? = TextToSpeech(appContext, this)
+    private var isReady = false
+    private var isFailed = false
+    private var activeFocusRequest: AudioFocusRequest? = null
+
+    private val speechAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            val engine = tts ?: return
+            val idLocale = Locale("id", "ID")
+            val result = engine.setLanguage(idLocale)
+            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                engine.language = Locale.getDefault()
+            }
+            engine.setAudioAttributes(speechAttributes)
+            engine.setSpeechRate(1.0f)
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) = Unit
+
+                override fun onDone(utteranceId: String?) {
+                    finishUtterance(utteranceId)
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    finishUtterance(utteranceId)
+                }
+
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    finishUtterance(utteranceId)
+                }
+            })
+            isReady = true
+            flushPending()
+        } else {
+            isFailed = true
+            flushPendingAsFallback()
+        }
+    }
+
+    fun speak(text: String, onComplete: (() -> Unit)? = null) {
+        mainHandler.post {
+            if (isFailed) {
+                playChime()
+                onComplete?.invoke()
+                return@post
+            }
+            if (!isReady) {
+                pendingQueue.addLast(PendingSpeech(text, onComplete))
+                return@post
+            }
+            speakInternal(text, onComplete)
+        }
+    }
+
+    private fun flushPending() {
+        while (pendingQueue.isNotEmpty()) {
+            val item = pendingQueue.removeFirst()
+            speakInternal(item.text, item.onComplete)
+        }
+    }
+
+    private fun flushPendingAsFallback() {
+        while (pendingQueue.isNotEmpty()) {
+            val item = pendingQueue.removeFirst()
+            playChime()
+            item.onComplete?.invoke()
+        }
+    }
+
+    private fun speakInternal(text: String, onComplete: (() -> Unit)?) {
+        val engine = tts
+        if (engine == null) {
+            onComplete?.invoke()
+            return
+        }
+
+        requestTransientFocus()
+        playChime()
+
+        val utteranceId = UUID.randomUUID().toString()
+        if (onComplete != null) {
+            completionCallbacks[utteranceId] = onComplete
+            // Guarantee callback fires even if the TTS engine hangs or is silent.
+            mainHandler.postDelayed({ finishUtterance(utteranceId) }, FALLBACK_TIMEOUT_MS)
+        }
+
+        val status = engine.speak(text, TextToSpeech.QUEUE_ADD, null, utteranceId)
+        if (status == TextToSpeech.ERROR) {
+            finishUtterance(utteranceId)
+        }
+    }
+
+    private fun finishUtterance(utteranceId: String?) {
+        if (utteranceId == null) return
+        val callback = completionCallbacks.remove(utteranceId)
+        if (completionCallbacks.isEmpty()) {
+            abandonFocus()
+        }
+        if (callback != null) {
+            mainHandler.post { callback.invoke() }
+        }
+    }
+
+    private fun requestTransientFocus() {
+        if (activeFocusRequest != null) return
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(speechAttributes)
+            .build()
+        audioManager.requestAudioFocus(request)
+        activeFocusRequest = request
+    }
+
+    private fun abandonFocus() {
+        activeFocusRequest?.let {
+            audioManager.abandonAudioFocusRequest(it)
+            activeFocusRequest = null
+        }
+    }
+
+    private fun playChime() {
+        try {
+            val tone = ToneGenerator(AudioManager.STREAM_ALARM, 80)
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
+            mainHandler.postDelayed({ tone.release() }, 250L)
+        } catch (_: RuntimeException) {
+            // Ignore on devices without audio sink
+        }
+    }
+
+    fun release() {
+        mainHandler.removeCallbacksAndMessages(null)
+        completionCallbacks.clear()
+        pendingQueue.clear()
+        abandonFocus()
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
+    }
+
+    companion object {
+        private const val FALLBACK_TIMEOUT_MS = 4000L
+    }
+}

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ScreenTime Monitoring</string>
+    <string name="device_admin_label">Pengunci Layar ScreenTime</string>
+    <string name="device_admin_description">Mengizinkan aplikasi mematikan layar dan mengunci tablet saat waktu bermain berakhir.</string>
+
+    <string name="default_minutes">20</string>
+    <string name="title_main">Timer Waktu Bermain</string>
+    <string name="subtitle_main">Atur batas waktu penggunaan tablet. Layar akan mati dan terkunci otomatis saat waktu habis.</string>
+
+    <string name="admin_banner_inactive_title">Izin Kunci Layar Belum Aktif</string>
+    <string name="admin_banner_inactive_desc">Aktifkan izin Device Admin agar tablet otomatis mematikan layar dan mengunci saat waktu habis.</string>
+    <string name="admin_banner_active">Izin Kunci Layar Aktif</string>
+    <string name="btn_activate_admin">Aktifkan Izin</string>
+
+    <string name="label_duration_input">Durasi Bermain (menit)</string>
+    <string name="hint_duration_input">Contoh: 20</string>
+    <string name="quick_presets_label">Pilihan Cepat</string>
+    <string name="btn_start_timer">Mulai Timer</string>
+    <string name="btn_stop_timer">Batalkan Timer</string>
+
+    <string name="status_idle">Siap dimulai</string>
+    <string name="status_running">Timer sedang berjalan</string>
+    <string name="status_finishing">Waktu habis! Mengunci layar…</string>
+
+    <string name="error_invalid_minutes">Masukkan jumlah menit antara 1 sampai 1440.</string>
+    <string name="error_admin_required">Aktifkan izin kunci layar terlebih dahulu agar tablet bisa terkunci otomatis.</string>
+
+    <string name="notif_channel_name">Timer ScreenTime</string>
+    <string name="notif_channel_desc">Menampilkan sisa waktu bermain tablet yang sedang berjalan.</string>
+    <string name="notif_title">Waktu Bermain Berjalan</string>
+    <string name="notif_content_remaining">Sisa waktu: %1$s</string>
+    <string name="notif_action_stop">Batalkan</string>
+</resources>
