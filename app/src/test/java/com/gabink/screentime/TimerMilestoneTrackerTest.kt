@@ -46,4 +46,41 @@ class TimerMilestoneTrackerTest {
         assertEquals("04:59", TimerMilestoneTracker.formatCountdown(4 * 60_000L + 58_200L))
         assertEquals("01:05:00", TimerMilestoneTracker.formatCountdown(65 * 60_000L))
     }
+
+    @Test
+    fun narrationMessages_includeNameWhenProvided_andFallbackWhenBlank() {
+        assertEquals(
+            "Timer dimulai. Waktu bermain Zaki 20 menit.",
+            NarrationMessages.onStart("  Zaki ", 20)
+        )
+        assertEquals(
+            "Perhatian Zaki, waktu bermain akan berakhir 5 menit lagi.",
+            NarrationMessages.onFiveMinutesLeft("Zaki")
+        )
+        assertEquals(
+            "Perhatian Zaki, waktu bermain akan berakhir 1 menit lagi.",
+            NarrationMessages.onOneMinuteLeft("Zaki")
+        )
+        assertEquals(
+            "Zaki, waktu kamu sudah habis.",
+            NarrationMessages.onTimeUp("Zaki")
+        )
+
+        assertEquals(
+            "Timer dimulai. Waktu bermain kamu 20 menit.",
+            NarrationMessages.onStart("   ", 20)
+        )
+        assertEquals(
+            "Perhatian, waktu bermain akan berakhir 5 menit lagi.",
+            NarrationMessages.onFiveMinutesLeft(null)
+        )
+        assertEquals(
+            "Perhatian, waktu bermain akan berakhir 1 menit lagi.",
+            NarrationMessages.onOneMinuteLeft("")
+        )
+        assertEquals(
+            "Waktu kamu sudah habis.",
+            NarrationMessages.onTimeUp(null)
+        )
+    }
 }

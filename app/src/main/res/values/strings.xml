@@ -13,6 +13,8 @@
     <string name="admin_banner_active">Izin Kunci Layar Aktif</string>
     <string name="btn_activate_admin">Aktifkan Izin</string>
 
+    <string name="label_name_input">Nama (opsional)</string>
+    <string name="hint_name_input">Contoh: Budi</string>
     <string name="label_duration_input">Durasi Bermain (menit)</string>
     <string name="hint_duration_input">Contoh: 20</string>
     <string name="quick_presets_label">Pilihan Cepat</string>

@@ -25,6 +25,7 @@ class ScreenTimeService : Service() {
     private var milestoneTracker: TimerMilestoneTracker? = null
     private var endElapsedMs: Long = 0L
     private var totalMillis: Long = 0L
+    private var currentUserName: String? = null
     private var isFinishing = false
 
     private val tickRunnable = object : Runnable {
@@ -46,11 +47,11 @@ class ScreenTimeService : Service() {
 
             when (tracker.onTick(remainingMs)) {
                 TimerMilestoneTracker.Milestone.FIVE_MINUTES_LEFT -> {
-                    voiceAnnouncer?.speak("Perhatian, waktu bermain akan berakhir 5 menit lagi.")
+                    voiceAnnouncer?.speak(NarrationMessages.onFiveMinutesLeft(currentUserName))
                 }
 
                 TimerMilestoneTracker.Milestone.ONE_MINUTE_LEFT -> {
-                    voiceAnnouncer?.speak("Perhatian, waktu bermain akan berakhir 1 menit lagi.")
+                    voiceAnnouncer?.speak(NarrationMessages.onOneMinuteLeft(currentUserName))
                 }
 
                 TimerMilestoneTracker.Milestone.TIME_UP -> {
@@ -83,15 +84,17 @@ class ScreenTimeService : Service() {
                     EXTRA_DURATION_MINUTES,
                     TimerUiState.DEFAULT_MINUTES
                 ).coerceIn(1, MAX_MINUTES)
-                startCountdown(minutes)
+                val userName = intent.getStringExtra(EXTRA_USER_NAME)
+                startCountdown(minutes, userName)
             }
         }
         return START_STICKY
     }
 
-    private fun startCountdown(minutes: Int) {
+    private fun startCountdown(minutes: Int, userName: String?) {
         handler.removeCallbacks(tickRunnable)
         isFinishing = false
+        currentUserName = userName?.trim()?.takeIf { it.isNotEmpty() }
 
         val tracker = TimerMilestoneTracker(minutes)
         milestoneTracker = tracker
@@ -109,7 +112,7 @@ class ScreenTimeService : Service() {
             )
         )
 
-        voiceAnnouncer?.speak("Timer dimulai. Waktu bermain kamu $minutes menit.")
+        voiceAnnouncer?.speak(NarrationMessages.onStart(currentUserName, minutes))
         handler.postDelayed(tickRunnable, TICK_INTERVAL_MS)
     }
 
@@ -128,8 +131,9 @@ class ScreenTimeService : Service() {
         updateNotification(0L)
 
         val announcer = voiceAnnouncer
+        val timeUpMessage = NarrationMessages.onTimeUp(currentUserName)
         if (announcer != null) {
-            announcer.speak("Waktu kamu sudah habis.") {
+            announcer.speak(timeUpMessage) {
                 ScreenTimeDeviceAdminReceiver.lockDeviceNow(this)
                 TimerStateHolder.reset()
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -209,6 +213,7 @@ class ScreenTimeService : Service() {
         const val ACTION_START = "com.gabink.screentime.action.START"
         const val ACTION_STOP = "com.gabink.screentime.action.STOP"
         const val EXTRA_DURATION_MINUTES = "extra_duration_minutes"
+        const val EXTRA_USER_NAME = "extra_user_name"
         private const val CHANNEL_ID = "screentime_timer_channel"
         private const val NOTIFICATION_ID = 1001
         private const val TICK_INTERVAL_MS = 500L

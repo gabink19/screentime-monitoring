@@ -21,6 +21,10 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
 
+    private val prefs by lazy {
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+    }
+
     private val adminLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
@@ -50,6 +54,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupInputs() {
+        val savedName = prefs.getString(KEY_LAST_USER_NAME, "").orEmpty()
+        if (savedName.isNotEmpty()) {
+            binding.etName.setText(savedName)
+        }
+
         val chipToMinutes = mapOf(
             R.id.chip10 to 10,
             R.id.chip15 to 15,
@@ -108,9 +117,13 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        val userName = binding.etName.text?.toString()?.trim().orEmpty()
+        prefs.edit().putString(KEY_LAST_USER_NAME, userName).apply()
+
         val intent = Intent(this, ScreenTimeService::class.java).apply {
             action = ScreenTimeService.ACTION_START
             putExtra(ScreenTimeService.EXTRA_DURATION_MINUTES, minutes)
+            putExtra(ScreenTimeService.EXTRA_USER_NAME, userName)
         }
         ContextCompat.startForegroundService(this, intent)
     }
@@ -151,6 +164,7 @@ class MainActivity : AppCompatActivity() {
         }
         binding.progressTimer.progress = progress
 
+        binding.etName.isEnabled = !activeOrFinishing
         binding.etMinutes.isEnabled = !activeOrFinishing
         binding.chipGroupPresets.isEnabled = !activeOrFinishing
         for (i in 0 until binding.chipGroupPresets.childCount) {
@@ -177,5 +191,10 @@ class MainActivity : AppCompatActivity() {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
+    }
+
+    companion object {
+        private const val PREFS_NAME = "screentime_prefs"
+        private const val KEY_LAST_USER_NAME = "last_user_name"
     }
 }
