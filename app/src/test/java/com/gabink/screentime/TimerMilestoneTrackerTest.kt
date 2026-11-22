@@ -50,36 +50,36 @@ class TimerMilestoneTrackerTest {
     @Test
     fun narrationMessages_includeNameWhenProvided_andFallbackWhenBlank() {
         assertEquals(
-            "Timer dimulai. Waktu bermain Zaki 20 menit.",
+            "Halo Zaki, waktu bermainnya dimulai ya, selama 20 menit. Selamat bermain!",
             NarrationMessages.onStart("  Zaki ", 20)
         )
         assertEquals(
-            "Perhatian Zaki, waktu bermain akan berakhir 5 menit lagi.",
+            "Halo Zaki, waktu bermainnya tinggal 5 menit lagi ya.",
             NarrationMessages.onFiveMinutesLeft("Zaki")
         )
         assertEquals(
-            "Perhatian Zaki, waktu bermain akan berakhir 1 menit lagi.",
+            "Zaki, yuk siap-siap selesai ya, waktu bermainnya tinggal 1 menit lagi.",
             NarrationMessages.onOneMinuteLeft("Zaki")
         )
         assertEquals(
-            "Zaki, waktu kamu sudah habis.",
+            "Zaki, waktu kamu sudah habis ya. Yuk istirahat dulu.",
             NarrationMessages.onTimeUp("Zaki")
         )
 
         assertEquals(
-            "Timer dimulai. Waktu bermain kamu 20 menit.",
+            "Halo, waktu bermainnya dimulai ya, selama 20 menit. Selamat bermain!",
             NarrationMessages.onStart("   ", 20)
         )
         assertEquals(
-            "Perhatian, waktu bermain akan berakhir 5 menit lagi.",
+            "Halo, waktu bermainnya tinggal 5 menit lagi ya.",
             NarrationMessages.onFiveMinutesLeft(null)
         )
         assertEquals(
-            "Perhatian, waktu bermain akan berakhir 1 menit lagi.",
+            "Yuk siap-siap selesai ya, waktu bermainnya tinggal 1 menit lagi.",
             NarrationMessages.onOneMinuteLeft("")
         )
         assertEquals(
-            "Waktu kamu sudah habis.",
+            "Waktu kamu sudah habis ya. Yuk istirahat dulu.",
             NarrationMessages.onTimeUp(null)
         )
     }

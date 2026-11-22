@@ -49,7 +49,8 @@ class VoiceAnnouncer(context: Context) : TextToSpeech.OnInitListener {
                 engine.language = Locale.getDefault()
             }
             engine.setAudioAttributes(speechAttributes)
-            engine.setSpeechRate(1.0f)
+            engine.setSpeechRate(0.95f)
+            engine.setPitch(1.03f)
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) = Unit
 
@@ -175,6 +176,6 @@ class VoiceAnnouncer(context: Context) : TextToSpeech.OnInitListener {
     }
 
     companion object {
-        private const val FALLBACK_TIMEOUT_MS = 4000L
+        private const val FALLBACK_TIMEOUT_MS = 6000L
     }
 }

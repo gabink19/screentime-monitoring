@@ -1,8 +1,8 @@
 package com.gabink.screentime
 
 /**
- * Formats Indonesian TTS narrator messages, addressing the user by name
- * whenever a name is provided.
+ * Formats warm, gentle Indonesian TTS narrator messages for children,
+ * addressing the child by name whenever provided.
  */
 object NarrationMessages {
 
@@ -13,36 +13,36 @@ object NarrationMessages {
     fun onStart(rawName: String?, minutes: Int): String {
         val name = cleanName(rawName)
         return if (name != null) {
-            "Timer dimulai. Waktu bermain $name $minutes menit."
+            "Halo $name, waktu bermainnya dimulai ya, selama $minutes menit. Selamat bermain!"
         } else {
-            "Timer dimulai. Waktu bermain kamu $minutes menit."
+            "Halo, waktu bermainnya dimulai ya, selama $minutes menit. Selamat bermain!"
         }
     }
 
     fun onFiveMinutesLeft(rawName: String?): String {
         val name = cleanName(rawName)
         return if (name != null) {
-            "Perhatian $name, waktu bermain akan berakhir 5 menit lagi."
+            "Halo $name, waktu bermainnya tinggal 5 menit lagi ya."
         } else {
-            "Perhatian, waktu bermain akan berakhir 5 menit lagi."
+            "Halo, waktu bermainnya tinggal 5 menit lagi ya."
         }
     }
 
     fun onOneMinuteLeft(rawName: String?): String {
         val name = cleanName(rawName)
         return if (name != null) {
-            "Perhatian $name, waktu bermain akan berakhir 1 menit lagi."
+            "$name, yuk siap-siap selesai ya, waktu bermainnya tinggal 1 menit lagi."
         } else {
-            "Perhatian, waktu bermain akan berakhir 1 menit lagi."
+            "Yuk siap-siap selesai ya, waktu bermainnya tinggal 1 menit lagi."
         }
     }
 
     fun onTimeUp(rawName: String?): String {
         val name = cleanName(rawName)
         return if (name != null) {
-            "$name, waktu kamu sudah habis."
+            "$name, waktu kamu sudah habis ya. Yuk istirahat dulu."
         } else {
-            "Waktu kamu sudah habis."
+            "Waktu kamu sudah habis ya. Yuk istirahat dulu."
         }
     }
 }
