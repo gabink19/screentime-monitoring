@@ -8,7 +8,8 @@ data class TimerUiState(
     val isRunning: Boolean = false,
     val isFinishing: Boolean = false,
     val totalMillis: Long = DEFAULT_MINUTES * 60_000L,
-    val remainingMillis: Long = DEFAULT_MINUTES * 60_000L
+    val remainingMillis: Long = DEFAULT_MINUTES * 60_000L,
+    val userName: String = ""
 ) {
     companion object {
         const val DEFAULT_MINUTES = 20
@@ -29,7 +30,8 @@ object TimerStateHolder {
             isRunning = false,
             isFinishing = false,
             totalMillis = millis,
-            remainingMillis = millis
+            remainingMillis = millis,
+            userName = ""
         )
     }
 }

@@ -40,7 +40,8 @@ class ScreenTimeService : Service() {
                     isRunning = true,
                     isFinishing = false,
                     totalMillis = totalMillis,
-                    remainingMillis = remainingMs
+                    remainingMillis = remainingMs,
+                    userName = currentUserName.orEmpty()
                 )
             )
             updateNotification(remainingMs)
@@ -108,7 +109,8 @@ class ScreenTimeService : Service() {
                 isRunning = true,
                 isFinishing = false,
                 totalMillis = totalMillis,
-                remainingMillis = totalMillis
+                remainingMillis = totalMillis,
+                userName = currentUserName.orEmpty()
             )
         )
 
@@ -125,7 +127,8 @@ class ScreenTimeService : Service() {
                 isRunning = false,
                 isFinishing = true,
                 totalMillis = totalMillis,
-                remainingMillis = 0L
+                remainingMillis = 0L,
+                userName = currentUserName.orEmpty()
             )
         )
         updateNotification(0L)
@@ -176,22 +179,15 @@ class ScreenTimeService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val stopIntent = PendingIntent.getService(
-            this,
-            1,
-            Intent(this, ScreenTimeService::class.java).apply { action = ACTION_STOP },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         val formatted = TimerMilestoneTracker.formatCountdown(remainingMs)
+        val title = currentUserName?.let { "Waktu Bermain $it" } ?: getString(R.string.notif_title)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_timer_notification)
-            .setContentTitle(getString(R.string.notif_title))
+            .setContentTitle(title)
             .setContentText(getString(R.string.notif_content_remaining, formatted))
             .setContentIntent(openAppIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(0, getString(R.string.notif_action_stop), stopIntent)
             .build()
     }
 

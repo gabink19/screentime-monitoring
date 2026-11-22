@@ -2,7 +2,9 @@ package com.gabink.screentime
 
 import com.gabink.screentime.TimerMilestoneTracker.Milestone
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TimerMilestoneTrackerTest {
@@ -82,5 +84,17 @@ class TimerMilestoneTrackerTest {
             "Waktu kamu sudah habis ya. Yuk istirahat dulu.",
             NarrationMessages.onTimeUp(null)
         )
+    }
+
+    @Test
+    fun pinHasher_validatesAndVerifiesSaltedHashes() {
+        assertTrue(PinHasher.isValidPin("1234"))
+        assertFalse(PinHasher.isValidPin("123"))
+        assertFalse(PinHasher.isValidPin("12ab"))
+
+        val salt = PinHasher.generateSalt()
+        val hash = PinHasher.hashPin("4826", salt)
+        assertTrue(PinHasher.verifyPin("4826", salt, hash))
+        assertFalse(PinHasher.verifyPin("0000", salt, hash))
     }
 }

@@ -5,25 +5,43 @@
     <string name="device_admin_description">Mengizinkan aplikasi mematikan layar dan mengunci tablet saat waktu bermain berakhir.</string>
 
     <string name="default_minutes">20</string>
-    <string name="title_main">Timer Waktu Bermain</string>
-    <string name="subtitle_main">Atur batas waktu penggunaan tablet. Layar akan mati dan terkunci otomatis saat waktu habis.</string>
+    <string name="title_main">ScreenTime Anak</string>
+    <string name="subtitle_main">Atur batas waktu bermain dengan aman. Layar otomatis terkunci saat waktu habis.</string>
+
+    <string name="btn_change_pin">Ubah PIN</string>
+    <string name="btn_lock_app">Kunci</string>
 
     <string name="admin_banner_inactive_title">Izin Kunci Layar Belum Aktif</string>
     <string name="admin_banner_inactive_desc">Aktifkan izin Device Admin agar tablet otomatis mematikan layar dan mengunci saat waktu habis.</string>
     <string name="admin_banner_active">Izin Kunci Layar Aktif</string>
     <string name="btn_activate_admin">Aktifkan Izin</string>
 
-    <string name="label_name_input">Nama (opsional)</string>
-    <string name="hint_name_input">Contoh: Budi</string>
+    <string name="label_name_input">Nama Anak (opsional)</string>
     <string name="label_duration_input">Durasi Bermain (menit)</string>
-    <string name="hint_duration_input">Contoh: 20</string>
     <string name="quick_presets_label">Pilihan Cepat</string>
-    <string name="btn_start_timer">Mulai Timer</string>
-    <string name="btn_stop_timer">Batalkan Timer</string>
+    <string name="btn_start_timer">Mulai Waktu Bermain</string>
+    <string name="btn_stop_timer_pin">Hentikan Timer (Perlu PIN)</string>
 
     <string name="status_idle">Siap dimulai</string>
-    <string name="status_running">Timer sedang berjalan</string>
+    <string name="status_running">Sedang berjalan</string>
     <string name="status_finishing">Waktu habis! Mengunci layar…</string>
+    <string name="running_title_default">Waktu Bermain</string>
+    <string name="running_title_named">Waktu Bermain %1$s</string>
+
+    <string name="pin_setup_title">Buat PIN Orang Tua</string>
+    <string name="pin_setup_subtitle">Masukkan 4 digit PIN untuk melindungi pengaturan dan menghentikan timer.</string>
+    <string name="pin_confirm_title">Konfirmasi PIN</string>
+    <string name="pin_confirm_subtitle">Masukkan ulang 4 digit PIN yang sama.</string>
+    <string name="pin_unlock_title">Masukkan PIN Orang Tua</string>
+    <string name="pin_unlock_subtitle">Masukkan 4 digit PIN untuk membuka pengaturan.</string>
+    <string name="pin_stop_title">Konfirmasi Hentikan Timer</string>
+    <string name="pin_stop_subtitle">Masukkan 4 digit PIN orang tua untuk menghentikan timer yang sedang berjalan.</string>
+    <string name="pin_change_title">Buat PIN Baru</string>
+    <string name="pin_change_subtitle">Masukkan 4 digit PIN baru Anda.</string>
+    <string name="pin_error_wrong">PIN salah. Silakan coba lagi.</string>
+    <string name="pin_error_mismatch">PIN tidak cocok. Silakan ulangi dari awal.</string>
+    <string name="pin_saved_toast">PIN berhasil disimpan.</string>
+    <string name="btn_cancel_pin">Kembali</string>
 
     <string name="error_invalid_minutes">Masukkan jumlah menit antara 1 sampai 1440.</string>
     <string name="error_admin_required">Aktifkan izin kunci layar terlebih dahulu agar tablet bisa terkunci otomatis.</string>
@@ -32,5 +50,4 @@
     <string name="notif_channel_desc">Menampilkan sisa waktu bermain tablet yang sedang berjalan.</string>
     <string name="notif_title">Waktu Bermain Berjalan</string>
     <string name="notif_content_remaining">Sisa waktu: %1$s</string>
-    <string name="notif_action_stop">Batalkan</string>
 </resources>

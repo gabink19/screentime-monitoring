@@ -19,11 +19,26 @@ import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
 
+    private enum class PinGateMode {
+        SETUP_NEW,
+        SETUP_CONFIRM,
+        UNLOCK_APP,
+        VERIFY_STOP_TIMER,
+        CHANGE_PIN_NEW,
+        CHANGE_PIN_CONFIRM
+    }
+
     private lateinit var binding: ActivityMainBinding
+    private lateinit var pinManager: PinManager
 
     private val prefs by lazy {
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
     }
+
+    private var isUnlocked = false
+    private var activePinGateMode: PinGateMode? = null
+    private var enteredPin = StringBuilder()
+    private var pendingNewPin: String? = null
 
     private val adminLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -42,15 +57,198 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        pinManager = PinManager(this)
+
+        setupPinKeypad()
         setupInputs()
         setupButtons()
         observeTimerState()
         requestNotificationPermissionIfNeeded()
+
+        if (!pinManager.isPinSet()) {
+            enterPinGate(PinGateMode.SETUP_NEW)
+        } else {
+            enterPinGate(PinGateMode.UNLOCK_APP)
+        }
     }
 
     override fun onResume() {
         super.onResume()
         refreshAdminBanner()
+        renderScreenMode(TimerStateHolder.state.value)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Re-lock parent dashboard when leaving the app so children cannot alter settings.
+        if (!isChangingConfigurations) {
+            isUnlocked = false
+            if (activePinGateMode == PinGateMode.VERIFY_STOP_TIMER ||
+                activePinGateMode == PinGateMode.CHANGE_PIN_NEW ||
+                activePinGateMode == PinGateMode.CHANGE_PIN_CONFIRM
+            ) {
+                activePinGateMode = null
+            }
+        }
+    }
+
+    private fun setupPinKeypad() {
+        val digitButtons = listOf(
+            binding.btnPin0 to '0',
+            binding.btnPin1 to '1',
+            binding.btnPin2 to '2',
+            binding.btnPin3 to '3',
+            binding.btnPin4 to '4',
+            binding.btnPin5 to '5',
+            binding.btnPin6 to '6',
+            binding.btnPin7 to '7',
+            binding.btnPin8 to '8',
+            binding.btnPin9 to '9'
+        )
+        for ((button, digit) in digitButtons) {
+            button.setOnClickListener { onPinDigitPressed(digit) }
+        }
+
+        binding.btnPinBackspace.setOnClickListener {
+            if (enteredPin.isNotEmpty()) {
+                enteredPin.deleteCharAt(enteredPin.length - 1)
+                updatePinDots()
+            }
+        }
+
+        binding.btnPinClear.setOnClickListener {
+            enteredPin.clear()
+            binding.tvPinError.visibility = View.INVISIBLE
+            updatePinDots()
+        }
+
+        binding.btnPinCancel.setOnClickListener {
+            activePinGateMode = null
+            enteredPin.clear()
+            pendingNewPin = null
+            renderScreenMode(TimerStateHolder.state.value)
+        }
+    }
+
+    private fun onPinDigitPressed(digit: Char) {
+        if (enteredPin.length >= PinHasher.PIN_LENGTH) return
+        binding.tvPinError.visibility = View.INVISIBLE
+        enteredPin.append(digit)
+        updatePinDots()
+
+        if (enteredPin.length == PinHasher.PIN_LENGTH) {
+            handleCompletedPin(enteredPin.toString())
+        }
+    }
+
+    private fun handleCompletedPin(pin: String) {
+        when (activePinGateMode) {
+            PinGateMode.SETUP_NEW -> {
+                pendingNewPin = pin
+                enterPinGate(PinGateMode.SETUP_CONFIRM)
+            }
+
+            PinGateMode.SETUP_CONFIRM -> {
+                if (pin == pendingNewPin) {
+                    pinManager.savePin(pin)
+                    pendingNewPin = null
+                    isUnlocked = true
+                    activePinGateMode = null
+                    Toast.makeText(this, R.string.pin_saved_toast, Toast.LENGTH_SHORT).show()
+                    renderScreenMode(TimerStateHolder.state.value)
+                } else {
+                    pendingNewPin = null
+                    enterPinGate(PinGateMode.SETUP_NEW, errorRes = R.string.pin_error_mismatch)
+                }
+            }
+
+            PinGateMode.UNLOCK_APP -> {
+                if (pinManager.verifyPin(pin)) {
+                    isUnlocked = true
+                    activePinGateMode = null
+                    enteredPin.clear()
+                    renderScreenMode(TimerStateHolder.state.value)
+                } else {
+                    showPinError(R.string.pin_error_wrong)
+                }
+            }
+
+            PinGateMode.VERIFY_STOP_TIMER -> {
+                if (pinManager.verifyPin(pin)) {
+                    isUnlocked = true
+                    activePinGateMode = null
+                    enteredPin.clear()
+                    stopRunningTimerService()
+                } else {
+                    showPinError(R.string.pin_error_wrong)
+                }
+            }
+
+            PinGateMode.CHANGE_PIN_NEW -> {
+                pendingNewPin = pin
+                enterPinGate(PinGateMode.CHANGE_PIN_CONFIRM)
+            }
+
+            PinGateMode.CHANGE_PIN_CONFIRM -> {
+                if (pin == pendingNewPin) {
+                    pinManager.savePin(pin)
+                    pendingNewPin = null
+                    isUnlocked = true
+                    activePinGateMode = null
+                    Toast.makeText(this, R.string.pin_saved_toast, Toast.LENGTH_SHORT).show()
+                    renderScreenMode(TimerStateHolder.state.value)
+                } else {
+                    pendingNewPin = null
+                    enterPinGate(PinGateMode.CHANGE_PIN_NEW, errorRes = R.string.pin_error_mismatch)
+                }
+            }
+
+            null -> Unit
+        }
+    }
+
+    private fun enterPinGate(mode: PinGateMode, errorRes: Int? = null) {
+        activePinGateMode = mode
+        enteredPin.clear()
+        updatePinDots()
+
+        val (titleRes, subtitleRes, showCancel) = when (mode) {
+            PinGateMode.SETUP_NEW -> Triple(R.string.pin_setup_title, R.string.pin_setup_subtitle, false)
+            PinGateMode.SETUP_CONFIRM -> Triple(R.string.pin_confirm_title, R.string.pin_confirm_subtitle, false)
+            PinGateMode.UNLOCK_APP -> Triple(R.string.pin_unlock_title, R.string.pin_unlock_subtitle, false)
+            PinGateMode.VERIFY_STOP_TIMER -> Triple(R.string.pin_stop_title, R.string.pin_stop_subtitle, true)
+            PinGateMode.CHANGE_PIN_NEW -> Triple(R.string.pin_change_title, R.string.pin_change_subtitle, true)
+            PinGateMode.CHANGE_PIN_CONFIRM -> Triple(R.string.pin_confirm_title, R.string.pin_confirm_subtitle, true)
+        }
+
+        binding.tvPinTitle.setText(titleRes)
+        binding.tvPinSubtitle.setText(subtitleRes)
+        binding.btnPinCancel.visibility = if (showCancel) View.VISIBLE else View.GONE
+
+        if (errorRes != null) {
+            binding.tvPinError.setText(errorRes)
+            binding.tvPinError.visibility = View.VISIBLE
+        } else {
+            binding.tvPinError.visibility = View.INVISIBLE
+        }
+
+        renderScreenMode(TimerStateHolder.state.value)
+    }
+
+    private fun showPinError(errorRes: Int) {
+        enteredPin.clear()
+        updatePinDots()
+        binding.tvPinError.setText(errorRes)
+        binding.tvPinError.visibility = View.VISIBLE
+    }
+
+    private fun updatePinDots() {
+        val dots = listOf(binding.pinDot1, binding.pinDot2, binding.pinDot3, binding.pinDot4)
+        dots.forEachIndexed { index, dot ->
+            dot.setBackgroundResource(
+                if (index < enteredPin.length) R.drawable.pin_dot_filled else R.drawable.pin_dot_empty
+            )
+        }
     }
 
     private fun setupInputs() {
@@ -81,8 +279,8 @@ class MainActivity : AppCompatActivity() {
         binding.etMinutes.doAfterTextChanged { editable ->
             binding.tilMinutes.error = null
             val minutes = editable?.toString()?.toIntOrNull()
-            if (!TimerStateHolder.state.value.isRunning && minutes != null && minutes in 1..1440) {
-                binding.tvCountdown.text = TimerMilestoneTracker.formatCountdown(minutes * 60_000L)
+            if (minutes != null && minutes in 1..1440) {
+                binding.tvPreviewCountdown.text = TimerMilestoneTracker.formatCountdown(minutes * 60_000L)
             }
         }
     }
@@ -96,11 +294,17 @@ class MainActivity : AppCompatActivity() {
             startTimerFromInput()
         }
 
-        binding.btnStopTimer.setOnClickListener {
-            val stopIntent = Intent(this, ScreenTimeService::class.java).apply {
-                action = ScreenTimeService.ACTION_STOP
-            }
-            startService(stopIntent)
+        binding.btnStopWithPin.setOnClickListener {
+            enterPinGate(PinGateMode.VERIFY_STOP_TIMER)
+        }
+
+        binding.btnChangePin.setOnClickListener {
+            enterPinGate(PinGateMode.CHANGE_PIN_NEW)
+        }
+
+        binding.btnLockApp.setOnClickListener {
+            isUnlocked = false
+            enterPinGate(PinGateMode.UNLOCK_APP)
         }
     }
 
@@ -128,51 +332,79 @@ class MainActivity : AppCompatActivity() {
         ContextCompat.startForegroundService(this, intent)
     }
 
+    private fun stopRunningTimerService() {
+        val stopIntent = Intent(this, ScreenTimeService::class.java).apply {
+            action = ScreenTimeService.ACTION_STOP
+        }
+        startService(stopIntent)
+    }
+
     private fun observeTimerState() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 TimerStateHolder.state.collect { state ->
-                    renderState(state)
+                    renderScreenMode(state)
                 }
             }
         }
     }
 
-    private fun renderState(state: TimerUiState) {
+    private fun renderScreenMode(state: TimerUiState) {
         val activeOrFinishing = state.isRunning || state.isFinishing
 
-        binding.tvStatus.text = when {
-            state.isFinishing -> getString(R.string.status_finishing)
-            state.isRunning -> getString(R.string.status_running)
-            else -> getString(R.string.status_idle)
+        // If timer is running and user is NOT explicitly in a PIN modal, show the live countdown screen.
+        if (activeOrFinishing && activePinGateMode != PinGateMode.VERIFY_STOP_TIMER) {
+            binding.viewPinGate.visibility = View.GONE
+            binding.viewDashboard.visibility = View.GONE
+            binding.viewRunning.visibility = View.VISIBLE
+            renderRunningView(state)
+            return
         }
 
-        val displayedMillis = if (activeOrFinishing) {
-            state.remainingMillis
+        // If PIN is not yet set or app is locked (or user tapped Stop/Change PIN), show PIN gate.
+        if (!pinManager.isPinSet() || !isUnlocked || activePinGateMode != null) {
+            if (activePinGateMode == null) {
+                enterPinGate(if (pinManager.isPinSet()) PinGateMode.UNLOCK_APP else PinGateMode.SETUP_NEW)
+                return
+            }
+            binding.viewPinGate.visibility = View.VISIBLE
+            binding.viewDashboard.visibility = View.GONE
+            binding.viewRunning.visibility = View.GONE
+            return
+        }
+
+        // Otherwise show unlocked parent dashboard.
+        binding.viewPinGate.visibility = View.GONE
+        binding.viewRunning.visibility = View.GONE
+        binding.viewDashboard.visibility = View.VISIBLE
+
+        val inputMinutes = binding.etMinutes.text?.toString()?.toIntOrNull()
+            ?.takeIf { it in 1..1440 } ?: TimerUiState.DEFAULT_MINUTES
+        binding.tvPreviewCountdown.text = TimerMilestoneTracker.formatCountdown(inputMinutes * 60_000L)
+    }
+
+    private fun renderRunningView(state: TimerUiState) {
+        binding.tvRunningTitle.text = if (state.userName.isNotBlank()) {
+            getString(R.string.running_title_named, state.userName)
         } else {
-            val inputMinutes = binding.etMinutes.text?.toString()?.toIntOrNull()
-                ?.takeIf { it in 1..1440 } ?: TimerUiState.DEFAULT_MINUTES
-            inputMinutes * 60_000L
+            getString(R.string.running_title_default)
         }
 
-        binding.tvCountdown.text = TimerMilestoneTracker.formatCountdown(displayedMillis)
+        binding.tvRunningStatus.text = if (state.isFinishing) {
+            getString(R.string.status_finishing)
+        } else {
+            getString(R.string.status_running)
+        }
 
-        val progress = if (state.totalMillis > 0L && activeOrFinishing) {
+        binding.tvRunningCountdown.text = TimerMilestoneTracker.formatCountdown(state.remainingMillis)
+
+        val progress = if (state.totalMillis > 0L) {
             ((state.remainingMillis * 1000L) / state.totalMillis).toInt().coerceIn(0, 1000)
         } else {
-            1000
+            0
         }
-        binding.progressTimer.progress = progress
-
-        binding.etName.isEnabled = !activeOrFinishing
-        binding.etMinutes.isEnabled = !activeOrFinishing
-        binding.chipGroupPresets.isEnabled = !activeOrFinishing
-        for (i in 0 until binding.chipGroupPresets.childCount) {
-            binding.chipGroupPresets.getChildAt(i).isEnabled = !activeOrFinishing
-        }
-
-        binding.btnStartTimer.visibility = if (activeOrFinishing) View.GONE else View.VISIBLE
-        binding.btnStopTimer.visibility = if (state.isRunning) View.VISIBLE else View.GONE
+        binding.progressRunning.progress = progress
+        binding.btnStopWithPin.visibility = if (state.isRunning) View.VISIBLE else View.GONE
     }
 
     private fun refreshAdminBanner() {
