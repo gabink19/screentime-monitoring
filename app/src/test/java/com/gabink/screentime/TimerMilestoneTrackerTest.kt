@@ -97,4 +97,12 @@ class TimerMilestoneTrackerTest {
         assertTrue(PinHasher.verifyPin("4826", salt, hash))
         assertFalse(PinHasher.verifyPin("0000", salt, hash))
     }
+
+    @Test
+    fun appVersionComparator_comparesSemanticVersions() {
+        assertTrue(AppVersionComparator.isNewerVersion("v1.0.1", "1.0.0"))
+        assertTrue(AppVersionComparator.isNewerVersion("1.2.0", "1.1.9"))
+        assertFalse(AppVersionComparator.isNewerVersion("v1.0.0", "1.0.0"))
+        assertFalse(AppVersionComparator.isNewerVersion("1.0.0", "1.0.1"))
+    }
 }

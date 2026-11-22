@@ -3,19 +3,24 @@ package com.gabink.screentime
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.gabink.screentime.databinding.ActivityMainBinding
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
@@ -39,6 +44,17 @@ class MainActivity : AppCompatActivity() {
     private var activePinGateMode: PinGateMode? = null
     private var enteredPin = StringBuilder()
     private var pendingNewPin: String? = null
+    private var pendingInstallApk: File? = null
+
+    private val installPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val apk = pendingInstallApk
+        if (apk != null && packageManager.canRequestPackageInstalls()) {
+            pendingInstallApk = null
+            launchApkInstaller(apk)
+        }
+    }
 
     private val adminLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -306,6 +322,105 @@ class MainActivity : AppCompatActivity() {
             isUnlocked = false
             enterPinGate(PinGateMode.UNLOCK_APP)
         }
+
+        binding.tvAppVersion.text = getString(R.string.app_version_label, BuildConfig.VERSION_NAME)
+        binding.btnCheckUpdate.setOnClickListener {
+            checkForGitHubUpdate()
+        }
+    }
+
+    private fun checkForGitHubUpdate() {
+        binding.btnCheckUpdate.isEnabled = false
+        Toast.makeText(this, R.string.update_checking, Toast.LENGTH_SHORT).show()
+
+        lifecycleScope.launch {
+            val result = GitHubUpdater.checkForUpdate(BuildConfig.VERSION_NAME)
+            binding.btnCheckUpdate.isEnabled = true
+
+            when (result) {
+                is GitHubUpdater.CheckResult.UpToDate -> {
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.update_up_to_date, result.currentVersion),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+
+                is GitHubUpdater.CheckResult.UpdateAvailable -> {
+                    showUpdateAvailableDialog(result.release)
+                }
+
+                is GitHubUpdater.CheckResult.Error -> {
+                    Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun showUpdateAvailableDialog(release: GitHubUpdater.ReleaseInfo) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.update_available_title, release.versionName))
+            .setMessage(release.releaseNotes)
+            .setPositiveButton(R.string.update_download_install) { _, _ ->
+                downloadAndInstallRelease(release)
+            }
+            .setNegativeButton(R.string.update_later, null)
+            .show()
+    }
+
+    private fun downloadAndInstallRelease(release: GitHubUpdater.ReleaseInfo) {
+        val progressDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.update_available_title, release.versionName))
+            .setMessage(getString(R.string.update_downloading, 0))
+            .setCancelable(false)
+            .create()
+        progressDialog.show()
+
+        lifecycleScope.launch {
+            val downloadResult = GitHubUpdater.downloadAndVerifyApk(
+                context = this@MainActivity,
+                release = release,
+                onProgress = { pct ->
+                    progressDialog.setMessage(getString(R.string.update_downloading, pct))
+                }
+            )
+            progressDialog.dismiss()
+
+            downloadResult
+                .onSuccess { apkFile ->
+                    installVerifiedApk(apkFile)
+                }
+                .onFailure { error ->
+                    MaterialAlertDialogBuilder(this@MainActivity)
+                        .setTitle("Update Gagal")
+                        .setMessage(error.localizedMessage ?: "Gagal memverifikasi atau mengunduh APK.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+        }
+    }
+
+    private fun installVerifiedApk(apkFile: File) {
+        if (!packageManager.canRequestPackageInstalls()) {
+            pendingInstallApk = apkFile
+            Toast.makeText(this, R.string.update_permission_install, Toast.LENGTH_LONG).show()
+            val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                data = Uri.parse("package:$packageName")
+            }
+            installPermissionLauncher.launch(intent)
+            return
+        }
+        launchApkInstaller(apkFile)
+    }
+
+    private fun launchApkInstaller(apkFile: File) {
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(installIntent)
     }
 
     private fun startTimerFromInput() {

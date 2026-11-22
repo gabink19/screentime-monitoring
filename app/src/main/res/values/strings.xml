@@ -50,4 +50,14 @@
     <string name="notif_channel_desc">Menampilkan sisa waktu bermain tablet yang sedang berjalan.</string>
     <string name="notif_title">Waktu Bermain Berjalan</string>
     <string name="notif_content_remaining">Sisa waktu: %1$s</string>
+
+    <string name="app_version_label">Versi terpasang: v%1$s</string>
+    <string name="btn_check_update">Cek Update</string>
+    <string name="update_checking">Memeriksa pembaruan di GitHub…</string>
+    <string name="update_up_to_date">Aplikasi sudah versi terbaru (v%1$s).</string>
+    <string name="update_available_title">Update Tersedia (v%1$s)</string>
+    <string name="update_download_install">Unduh &amp; Pasang</string>
+    <string name="update_later">Nanti</string>
+    <string name="update_downloading">Mengunduh &amp; memverifikasi signature (%1$d%%)…</string>
+    <string name="update_permission_install">Izinkan pemasangan aplikasi dari sumber ini lalu tekan Pasang lagi.</string>
 </resources>
