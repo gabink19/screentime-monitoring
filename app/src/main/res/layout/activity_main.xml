@@ -324,9 +324,9 @@
                     android:textStyle="bold" />
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Accessibility Warning Card (Flat) -->
+            <!-- App Lock Permissions Warning Card (Usage Access + Overlay) -->
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardAccessibilityWarning"
+                android:id="@+id/cardAppLockPermWarning"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
@@ -345,7 +345,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/accessibility_banner_inactive_title"
+                        android:text="@string/applock_perm_inactive_title"
                         android:textColor="@color/warning_text"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -354,25 +354,35 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="@string/accessibility_banner_inactive_desc"
+                        android:text="@string/applock_perm_inactive_desc"
                         android:textColor="@color/warning_text"
                         android:textSize="13sp" />
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnActivateAccessibility"
+                        android:id="@+id/btnActivateUsageAccess"
                         style="@style/Widget.Material3.Button.UnelevatedButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="@string/btn_activate_accessibility"
+                        android:text="@string/btn_activate_usage_access"
+                        app:backgroundTint="@color/warning_stroke"
+                        app:cornerRadius="12dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnActivateOverlay"
+                        style="@style/Widget.Material3.Button.UnelevatedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/btn_activate_overlay"
                         app:backgroundTint="@color/warning_stroke"
                         app:cornerRadius="12dp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Accessibility Active Badge (Flat) -->
+            <!-- App Lock Permissions Active Badge (Flat) -->
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardAccessibilityActive"
+                android:id="@+id/cardAppLockPermActive"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
@@ -388,7 +398,7 @@
                     android:layout_height="wrap_content"
                     android:paddingHorizontal="16dp"
                     android:paddingVertical="12dp"
-                    android:text="@string/accessibility_banner_active"
+                    android:text="@string/applock_perm_active"
                     android:textColor="@color/success_text"
                     android:textSize="13sp"
                     android:textStyle="bold" />

@@ -59,13 +59,12 @@
     <string name="update_open_release">Buka Halaman Rilis</string>
     <string name="update_later">Nanti</string>
 
-    <!-- Accessibility & App Lock -->
-    <string name="accessibility_service_label">Kunci Aplikasi ScreenTime</string>
-    <string name="accessibility_service_description">Mendeteksi aplikasi yang sedang dibuka agar aplikasi yang dikunci oleh orang tua langsung diblokir.</string>
-    <string name="accessibility_banner_inactive_title">Izin Kunci Aplikasi Belum Aktif</string>
-    <string name="accessibility_banner_inactive_desc">Aktifkan layanan Aksesibilitas ScreenTime agar aplikasi yang dikunci dari perangkat orang tua bisa langsung diblokir.</string>
-    <string name="accessibility_banner_active">Izin Kunci Aplikasi (Aksesibilitas) Aktif</string>
-    <string name="btn_activate_accessibility">Aktifkan Aksesibilitas</string>
+    <!-- Usage Access, Overlay & App Lock -->
+    <string name="applock_perm_inactive_title">Izin Kunci Aplikasi Belum Lengkap</string>
+    <string name="applock_perm_inactive_desc">Aktifkan Akses Penggunaan dan Tampil di Atas Aplikasi agar aplikasi yang dikunci oleh orang tua dapat langsung diblokir.</string>
+    <string name="applock_perm_active">Izin Kunci Aplikasi (Akses Penggunaan &amp; Overlay) Aktif</string>
+    <string name="btn_activate_usage_access">1. Aktifkan Akses Penggunaan</string>
+    <string name="btn_activate_overlay">2. Aktifkan Tampil di Atas</string>
 
     <string name="applock_badge">DIKUNCI ORANG TUA</string>
     <string name="applock_title">Aplikasi Dikunci</string>

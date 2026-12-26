@@ -1,12 +1,14 @@
 package com.gabink.screentime
 
-import android.content.ComponentName
+import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
-import android.text.TextUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,13 +16,14 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Manages persisted locked-app packages, temporary parent-PIN bypasses,
- * and currently detected foreground application info.
+ * Usage Access / Overlay permission checks, and foreground app blocking.
  */
 object AppLockManager {
 
     private const val PREFS_NAME = "screentime_applock_prefs"
     private const val KEY_LOCKED_PACKAGES = "locked_packages"
     private const val KEY_POLICY_VERSION = "policy_version"
+    private const val LOCK_LAUNCH_DEBOUNCE_MS = 1_200L
     const val TEMP_UNLOCK_DURATION_MS = 10 * 60_000L
 
     private val tempUnlocks = ConcurrentHashMap<String, Long>()
@@ -34,6 +37,12 @@ object AppLockManager {
     @Volatile
     var currentForegroundLabel: String = ""
         private set
+
+    @Volatile
+    private var lastLockLaunchElapsedMs: Long = 0L
+
+    @Volatile
+    private var lastLaunchedPackage: String = ""
 
     fun loadFromPrefs(context: Context): Set<String> {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -101,36 +110,83 @@ object AppLockManager {
         )
     }
 
+    fun enforceLockIfNeeded(context: Context, activePackageOverride: String? = null) {
+        val pkg = activePackageOverride?.trim().takeIf { !it.isNullOrEmpty() } ?: currentForegroundPackage
+        if (pkg.isEmpty()) return
+        if (!shouldBlockPackage(context, pkg)) return
+
+        val now = SystemClock.elapsedRealtime()
+        if (pkg == lastLaunchedPackage && (now - lastLockLaunchElapsedMs) < LOCK_LAUNCH_DEBOUNCE_MS) {
+            return
+        }
+        lastLaunchedPackage = pkg
+        lastLockLaunchElapsedMs = now
+        launchLockScreen(context, pkg)
+    }
+
+    fun launchLockScreen(context: Context, lockedPackage: String) {
+        val label = resolveAppLabel(context, lockedPackage)
+        val intent = Intent(context.applicationContext, AppLockActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            addFlags(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+            putExtra(AppLockActivity.EXTRA_LOCKED_PACKAGE, lockedPackage)
+            putExtra(AppLockActivity.EXTRA_LOCKED_LABEL, label)
+        }
+        context.applicationContext.startActivity(intent)
+    }
+
     fun resolveAppLabel(context: Context, packageName: String): String {
         return try {
             val pm = context.packageManager
             val appInfo = pm.getApplicationInfo(packageName, 0)
-            pm.getApplicationLabel(appInfo)?.toString()?.takeIf { it.isNotBlank() } ?: packageName
+            pm.getApplicationLabel(appInfo).toString().takeIf { it.isNotBlank() } ?: packageName
         } catch (_: PackageManager.NameNotFoundException) {
             packageName
         }
     }
 
-    fun isAccessibilityServiceEnabled(context: Context): Boolean {
-        val enabledServices = Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ) ?: return false
-
-        val expected = ComponentName(context, AppLockAccessibilityService::class.java)
-        val splitter = TextUtils.SimpleStringSplitter(':')
-        splitter.setString(enabledServices)
-        while (splitter.hasNext()) {
-            val component = ComponentName.unflattenFromString(splitter.next())
-            if (component == expected) {
-                return true
-            }
+    fun hasUsageAccessPermission(context: Context): Boolean {
+        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
+            ?: return false
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName
+            )
         }
-        return false
+        return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    fun createAccessibilitySettingsIntent(): Intent {
-        return Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+    fun hasOverlayPermission(context: Context): Boolean {
+        return Settings.canDrawOverlays(context)
+    }
+
+    fun isAppLockReady(context: Context): Boolean {
+        return hasUsageAccessPermission(context) && hasOverlayPermission(context)
+    }
+
+    fun createUsageAccessSettingsIntent(context: Context): Intent {
+        return Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+            data = Uri.parse("package:${context.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun createOverlaySettingsIntent(context: Context): Intent {
+        return Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:${context.packageName}")
+        ).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }

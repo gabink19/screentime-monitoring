@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.BatteryManager
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
@@ -23,14 +24,15 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
- * Foreground service maintaining a low-overhead long-poll connection to the parent
- * Mini Server so remote screen locks, app lock policy updates, and timer commands
- * execute within <1 second.
+ * Foreground service maintaining:
+ * 1) A low-overhead long-poll connection to the parent Mini Server (<1s remote commands).
+ * 2) A UsageStats foreground monitor (~700ms while screen is on) to block locked apps.
  */
 class RemoteControlService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var syncJob: Job? = null
+    private var appLockMonitorJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -49,7 +51,7 @@ class RemoteControlService : Service() {
                 if (RemoteConfigManager.isPaired(this)) {
                     ensureForeground()
                     serviceScope.launch { uploadAppsSafe() }
-                    ensureSyncLoopRunning()
+                    ensureLoopsRunning()
                 }
                 return START_STICKY
             }
@@ -60,7 +62,7 @@ class RemoteControlService : Service() {
                     return START_NOT_STICKY
                 }
                 ensureForeground()
-                ensureSyncLoopRunning()
+                ensureLoopsRunning()
                 return START_STICKY
             }
         }
@@ -68,6 +70,51 @@ class RemoteControlService : Service() {
 
     private fun ensureForeground() {
         startForeground(NOTIFICATION_ID, buildNotification())
+    }
+
+    private fun ensureLoopsRunning() {
+        ensureAppLockMonitorRunning()
+        ensureSyncLoopRunning()
+    }
+
+    private fun ensureAppLockMonitorRunning() {
+        if (appLockMonitorJob?.isActive == true) return
+        appLockMonitorJob = serviceScope.launch {
+            var initialized = false
+            while (isActive) {
+                if (!isScreenInteractive()) {
+                    delay(SCREEN_OFF_POLL_MS)
+                    continue
+                }
+
+                if (AppLockManager.hasUsageAccessPermission(this@RemoteControlService)) {
+                    val detected = ForegroundAppDetector.detectCurrentForegroundPackage(
+                        this@RemoteControlService,
+                        includeInitialFallback = !initialized
+                    )
+                    initialized = true
+
+                    if (!detected.isNullOrBlank()) {
+                        if (detected != packageName && detected != "com.android.systemui") {
+                            AppLockManager.updateForegroundApp(this@RemoteControlService, detected)
+                        }
+                        if (AppLockManager.shouldBlockPackage(this@RemoteControlService, detected)) {
+                            AppLockManager.enforceLockIfNeeded(this@RemoteControlService, detected)
+                        }
+                    } else if (AppLockManager.currentForegroundPackage.isNotBlank() &&
+                        AppLockManager.shouldBlockPackage(
+                            this@RemoteControlService,
+                            AppLockManager.currentForegroundPackage
+                        )
+                    ) {
+                        // Child stayed inside an app that was just locked remotely.
+                        AppLockManager.enforceLockIfNeeded(this@RemoteControlService)
+                    }
+                }
+
+                delay(APP_LOCK_POLL_MS)
+            }
+        }
     }
 
     private fun ensureSyncLoopRunning() {
@@ -98,7 +145,7 @@ class RemoteControlService : Service() {
                             response.lockedPackages,
                             response.policyVersion
                         )
-                        AppLockAccessibilityService.enforceLockIfNeeded(this@RemoteControlService)
+                        AppLockManager.enforceLockIfNeeded(this@RemoteControlService)
                     }
 
                     for (cmd in response.commands) {
@@ -177,6 +224,15 @@ class RemoteControlService : Service() {
         }
     }
 
+    private fun isScreenInteractive(): Boolean {
+        return try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            pm.isInteractive
+        } catch (_: Exception) {
+            true
+        }
+    }
+
     private fun safeAck(serverUrl: String, token: String, commandId: Long, status: String, message: String) {
         try {
             RemoteControlClient.ackCommand(serverUrl, token, commandId, status, message)
@@ -201,9 +257,13 @@ class RemoteControlService : Service() {
     private fun buildHeartbeatJson(): JSONObject {
         val timerState = TimerStateHolder.state.value
         val batteryPct = readBatteryPercent()
+        val usageAccess = AppLockManager.hasUsageAccessPermission(this@RemoteControlService)
+        val overlay = AppLockManager.hasOverlayPermission(this@RemoteControlService)
         return JSONObject().apply {
             put("device_admin_active", ScreenTimeDeviceAdminReceiver.isAdminActive(this@RemoteControlService))
-            put("accessibility_active", AppLockManager.isAccessibilityServiceEnabled(this@RemoteControlService))
+            put("accessibility_active", usageAccess && overlay)
+            put("usage_access_active", usageAccess)
+            put("overlay_active", overlay)
             put("battery_pct", batteryPct)
             put("foreground_package", AppLockManager.currentForegroundPackage)
             put("foreground_app_label", AppLockManager.currentForegroundLabel)
@@ -258,12 +318,15 @@ class RemoteControlService : Service() {
     private fun stopSyncAndSelf() {
         syncJob?.cancel()
         syncJob = null
+        appLockMonitorJob?.cancel()
+        appLockMonitorJob = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     override fun onDestroy() {
         syncJob?.cancel()
+        appLockMonitorJob?.cancel()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -278,6 +341,8 @@ class RemoteControlService : Service() {
         private const val CHANNEL_ID = "screentime_remote_channel"
         private const val NOTIFICATION_ID = 1002
         private const val LONG_POLL_WAIT_SECONDS = 20
+        private const val APP_LOCK_POLL_MS = 700L
+        private const val SCREEN_OFF_POLL_MS = 1_500L
         private const val MAX_BACKOFF_MS = 12_000L
 
         fun startIfPaired(context: Context) {

@@ -785,7 +785,7 @@
 
       const badges = [];
       badges.push(`<span class="badge ${dev.device_admin_active ? "ok" : "warn"}">${dev.device_admin_active ? "✓ Kunci Layar Aktif" : "⚠ Izin Kunci Layar Belum Aktif"}</span>`);
-      badges.push(`<span class="badge ${dev.accessibility_active ? "ok" : "warn"}">${dev.accessibility_active ? "✓ Kunci Aplikasi Aktif" : "⚠ Izin Accessibility Belum Aktif"}</span>`);
+      badges.push(`<span class="badge ${dev.accessibility_active ? "ok" : "warn"}">${dev.accessibility_active ? "✓ Kunci Aplikasi Aktif" : "⚠ Izin Kunci Aplikasi Belum Aktif"}</span>`);
       if (dev.battery_pct >= 0) {
         badges.push(`<span class="badge">🔋 ${dev.battery_pct}%</span>`);
       }

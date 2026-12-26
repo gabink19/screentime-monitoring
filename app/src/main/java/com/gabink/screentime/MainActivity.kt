@@ -1,11 +1,13 @@
 package com.gabink.screentime
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -83,7 +85,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshAdminBanner()
-        refreshAccessibilityBanner()
+        refreshAppLockPermissionBanner()
         RemoteConfigManager.refreshState(this)
         renderScreenMode(TimerStateHolder.state.value)
     }
@@ -301,8 +303,12 @@ class MainActivity : AppCompatActivity() {
             adminLauncher.launch(ScreenTimeDeviceAdminReceiver.createAddAdminIntent(this))
         }
 
-        binding.btnActivateAccessibility.setOnClickListener {
-            startActivity(AppLockManager.createAccessibilitySettingsIntent())
+        binding.btnActivateUsageAccess.setOnClickListener {
+            openUsageAccessSettings()
+        }
+
+        binding.btnActivateOverlay.setOnClickListener {
+            startActivity(AppLockManager.createOverlaySettingsIntent(this))
         }
 
         binding.btnPairDevice.setOnClickListener {
@@ -489,10 +495,23 @@ class MainActivity : AppCompatActivity() {
         binding.cardAdminActive.visibility = if (isActive) View.VISIBLE else View.GONE
     }
 
-    private fun refreshAccessibilityBanner() {
-        val isActive = AppLockManager.isAccessibilityServiceEnabled(this)
-        binding.cardAccessibilityWarning.visibility = if (isActive) View.GONE else View.VISIBLE
-        binding.cardAccessibilityActive.visibility = if (isActive) View.VISIBLE else View.GONE
+    private fun refreshAppLockPermissionBanner() {
+        val hasUsage = AppLockManager.hasUsageAccessPermission(this)
+        val hasOverlay = AppLockManager.hasOverlayPermission(this)
+        val ready = hasUsage && hasOverlay
+
+        binding.cardAppLockPermWarning.visibility = if (ready) View.GONE else View.VISIBLE
+        binding.cardAppLockPermActive.visibility = if (ready) View.VISIBLE else View.GONE
+        binding.btnActivateUsageAccess.visibility = if (hasUsage) View.GONE else View.VISIBLE
+        binding.btnActivateOverlay.visibility = if (hasOverlay) View.GONE else View.VISIBLE
+    }
+
+    private fun openUsageAccessSettings() {
+        try {
+            startActivity(AppLockManager.createUsageAccessSettingsIntent(this))
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        }
     }
 
     private fun observeRemoteState() {
