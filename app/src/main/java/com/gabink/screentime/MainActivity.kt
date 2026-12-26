@@ -19,7 +19,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.gabink.screentime.databinding.ActivityMainBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class MainActivity : AppCompatActivity() {
@@ -74,11 +76,15 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         pinManager = PinManager(this)
+        AppLockManager.loadFromPrefs(this)
+        RemoteConfigManager.refreshState(this)
+        RemoteControlService.startIfPaired(this)
 
         setupPinKeypad()
         setupInputs()
         setupButtons()
         observeTimerState()
+        observeRemoteState()
         requestNotificationPermissionIfNeeded()
 
         if (!pinManager.isPinSet()) {
@@ -91,6 +97,8 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshAdminBanner()
+        refreshAccessibilityBanner()
+        RemoteConfigManager.refreshState(this)
         renderScreenMode(TimerStateHolder.state.value)
     }
 
@@ -272,6 +280,7 @@ class MainActivity : AppCompatActivity() {
         if (savedName.isNotEmpty()) {
             binding.etName.setText(savedName)
         }
+        binding.etServerUrl.setText(RemoteConfigManager.getServerUrl(this))
 
         val chipToMinutes = mapOf(
             R.id.chip10 to 10,
@@ -304,6 +313,26 @@ class MainActivity : AppCompatActivity() {
     private fun setupButtons() {
         binding.btnActivateAdmin.setOnClickListener {
             adminLauncher.launch(ScreenTimeDeviceAdminReceiver.createAddAdminIntent(this))
+        }
+
+        binding.btnActivateAccessibility.setOnClickListener {
+            startActivity(AppLockManager.createAccessibilitySettingsIntent())
+        }
+
+        binding.btnPairDevice.setOnClickListener {
+            pairWithParentServer()
+        }
+
+        binding.btnSyncApps.setOnClickListener {
+            RemoteControlService.syncAppsNow(this)
+            Toast.makeText(this, R.string.remote_sync_apps_toast, Toast.LENGTH_SHORT).show()
+        }
+
+        binding.btnDisconnectRemote.setOnClickListener {
+            RemoteControlService.stop(this)
+            RemoteConfigManager.clearPairing(this)
+            AppLockManager.clearPolicy(this)
+            Toast.makeText(this, R.string.remote_disconnected_toast, Toast.LENGTH_SHORT).show()
         }
 
         binding.btnStartTimer.setOnClickListener {
@@ -526,6 +555,115 @@ class MainActivity : AppCompatActivity() {
         val isActive = ScreenTimeDeviceAdminReceiver.isAdminActive(this)
         binding.cardAdminWarning.visibility = if (isActive) View.GONE else View.VISIBLE
         binding.cardAdminActive.visibility = if (isActive) View.VISIBLE else View.GONE
+    }
+
+    private fun refreshAccessibilityBanner() {
+        val isActive = AppLockManager.isAccessibilityServiceEnabled(this)
+        binding.cardAccessibilityWarning.visibility = if (isActive) View.GONE else View.VISIBLE
+        binding.cardAccessibilityActive.visibility = if (isActive) View.VISIBLE else View.GONE
+    }
+
+    private fun observeRemoteState() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    RemoteConfigManager.connectionState.collect { conn ->
+                        renderRemoteState(conn, AppLockManager.lockedPackages.value.size)
+                    }
+                }
+                launch {
+                    AppLockManager.lockedPackages.collect { locked ->
+                        renderRemoteState(RemoteConfigManager.connectionState.value, locked.size)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun renderRemoteState(conn: RemoteConnectionState, lockedCount: Int) {
+        if (conn.isPaired) {
+            binding.layoutRemoteUnpaired.visibility = View.GONE
+            binding.layoutRemotePaired.visibility = View.VISIBLE
+            binding.tvRemoteStatus.text = if (conn.isConnected) {
+                getString(R.string.remote_status_connected, conn.serverUrl)
+            } else {
+                getString(R.string.remote_status_reconnecting, conn.serverUrl)
+            }
+            binding.tvRemoteStatus.setTextColor(
+                ContextCompat.getColor(
+                    this,
+                    if (conn.isConnected) R.color.success_text else R.color.warning_text
+                )
+            )
+            binding.tvRemoteLockedCount.text = getString(R.string.remote_locked_apps_count, lockedCount)
+            if (conn.lastError.isNotBlank() && !conn.isConnected) {
+                binding.tvRemoteError.text = conn.lastError
+                binding.tvRemoteError.visibility = View.VISIBLE
+            } else {
+                binding.tvRemoteError.visibility = View.GONE
+            }
+        } else {
+            binding.layoutRemoteUnpaired.visibility = View.VISIBLE
+            binding.layoutRemotePaired.visibility = View.GONE
+            if (binding.etServerUrl.text.isNullOrBlank()) {
+                binding.etServerUrl.setText(conn.serverUrl)
+            }
+        }
+    }
+
+    private fun pairWithParentServer() {
+        val rawUrl = binding.etServerUrl.text?.toString().orEmpty()
+        val serverUrl = AppLockPolicy.normalizeServerUrl(rawUrl)
+        val code = binding.etPairingCode.text?.toString()?.trim().orEmpty()
+        if (serverUrl.isBlank() || code.length != 6) {
+            Toast.makeText(this, R.string.remote_error_invalid_input, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        binding.btnPairDevice.isEnabled = false
+        Toast.makeText(this, R.string.remote_pairing_progress, Toast.LENGTH_SHORT).show()
+
+        val deviceId = RemoteConfigManager.getOrCreateDeviceId(this)
+        val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+        val childName = binding.etName.text?.toString()?.trim().orEmpty()
+        val androidVersion = Build.VERSION.RELEASE.orEmpty()
+
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    RemoteControlClient.pairDevice(
+                        serverUrl = serverUrl,
+                        code = code,
+                        deviceId = deviceId,
+                        deviceName = deviceName,
+                        childName = childName,
+                        androidVersion = androidVersion,
+                        appVersion = BuildConfig.VERSION_NAME
+                    )
+                }
+            }
+            binding.btnPairDevice.isEnabled = true
+
+            result
+                .onSuccess { paired ->
+                    binding.etPairingCode.setText("")
+                    RemoteConfigManager.savePairing(this@MainActivity, serverUrl, paired.deviceToken)
+                    AppLockManager.updatePolicy(
+                        this@MainActivity,
+                        paired.lockedPackages,
+                        paired.policyVersion
+                    )
+                    RemoteControlService.startIfPaired(this@MainActivity)
+                    Toast.makeText(this@MainActivity, R.string.remote_paired_toast, Toast.LENGTH_SHORT).show()
+                }
+                .onFailure { err ->
+                    MaterialAlertDialogBuilder(this@MainActivity)
+                        .setTitle("Gagal Menghubungkan")
+                        .setMessage(err.localizedMessage ?: "Periksa URL server dan kode pairing.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {

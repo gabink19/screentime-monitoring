@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>ScreenTime — Kontrol Orang Tua</title>
+  <style>
+    :root {
+      --primary: #2563EB;
+      --primary-dark: #1D4ED8;
+      --primary-soft: #EFF6FF;
+      --primary-border: #DBEAFE;
+      --surface: #F4F7FB;
+      --card: #FFFFFF;
+      --subtle: #EEF2F6;
+      --border: #E2E8F0;
+      --text: #0F172A;
+      --muted: #64748B;
+      --danger: #DC2626;
+      --danger-soft: #FEE2E2;
+      --success: #166534;
+      --success-bg: #DCFCE7;
+      --warning: #92400E;
+      --warning-bg: #FEF3C7;
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--surface);
+      color: var(--text);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 16px 16px 48px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 14px;
+    }
+
+    .hidden { display: none !important; }
+
+    h1, h2, h3 { margin: 0; }
+    .muted { color: var(--muted); font-size: 13px; }
+
+    /* Auth Gate */
+    .auth-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 390px;
+      text-align: center;
+      padding: 28px 22px;
+    }
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 28px;
+      margin-bottom: 12px;
+    }
+    .pin-input {
+      width: 100%;
+      text-align: center;
+      font-size: 28px;
+      letter-spacing: 12px;
+      padding: 14px;
+      border-radius: 14px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      margin-top: 16px;
+      outline: none;
+    }
+    .pin-input:focus { border-color: var(--primary); background: #fff; }
+    .error-msg {
+      color: var(--danger);
+      font-size: 13px;
+      font-weight: 600;
+      min-height: 20px;
+      margin-top: 10px;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: none;
+      border-radius: 12px;
+      padding: 11px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.08s;
+      font-family: inherit;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-soft { background: var(--primary-soft); color: var(--primary); }
+    .btn-subtle { background: var(--subtle); color: var(--text); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger-soft { background: var(--danger-soft); color: var(--danger); }
+    .btn-sm { padding: 8px 12px; font-size: 13px; border-radius: 10px; }
+    .btn-block { width: 100%; }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .topbar-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Device selector pills */
+    .device-tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      margin-bottom: 14px;
+    }
+    .device-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      border: 1.5px solid var(--border);
+      background: var(--card);
+      cursor: pointer;
+      white-space: nowrap;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .device-tab.active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #94A3B8;
+      display: inline-block;
+    }
+    .dot.online { background: #16A34A; box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.2); }
+
+    /* Badges */
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--subtle);
+      color: var(--text);
+    }
+    .badge.ok { background: var(--success-bg); color: var(--success); }
+    .badge.warn { background: var(--warning-bg); color: var(--warning); }
+    .badge.info { background: var(--primary-soft); color: var(--primary); }
+
+    /* Hero Timer / Lock row */
+    .control-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 14px;
+    }
+    @media (max-width: 600px) {
+      .control-grid { grid-template-columns: 1fr; }
+    }
+
+    .stat-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .countdown-big {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 34px;
+      font-weight: 800;
+      color: var(--primary);
+      margin-top: 4px;
+    }
+
+    /* Preset Chips */
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 10px 0;
+    }
+    .chip {
+      border: 1.5px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .input {
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-family: inherit;
+      background: #fff;
+      color: var(--text);
+      outline: none;
+    }
+    .input:focus { border-color: var(--primary); }
+
+    /* App Lock List */
+    .app-list {
+      margin-top: 12px;
+      max-height: 440px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+    }
+    .app-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .app-item:last-child { border-bottom: none; }
+    .app-item.locked { background: #FFF5F5; }
+    .app-meta { min-width: 0; }
+    .app-name {
+      font-weight: 600;
+      font-size: 14px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .app-pkg {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: ui-monospace, monospace;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Toggle Switch */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 48px;
+      height: 28px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: #CBD5E1;
+      transition: 0.2s;
+      border-radius: 999px;
+    }
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 22px;
+      width: 22px;
+      left: 3px;
+      bottom: 3px;
+      background: #fff;
+      transition: 0.2s;
+      border-radius: 50%;
+    }
+    input:checked + .slider { background: var(--danger); }
+    input:checked + .slider:before { transform: translateX(20px); }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal {
+      background: #fff;
+      border-radius: 20px;
+      padding: 22px;
+      width: 100%;
+      max-width: 430px;
+    }
+    .pairing-code {
+      font-family: ui-monospace, monospace;
+      font-size: 38px;
+      font-weight: 800;
+      letter-spacing: 8px;
+      color: var(--primary);
+      background: var(--primary-soft);
+      border: 1.5px dashed var(--primary);
+      border-radius: 14px;
+      padding: 14px;
+      text-align: center;
+      margin: 14px 0;
+    }
+
+    /* Logs */
+    .log-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .log-item:last-child { border-bottom: none; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0F172A;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 100;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 1. AUTH GATE -->
+  <div id="authGate" class="auth-wrap hidden">
+    <div class="card auth-card">
+      <div class="brand-badge">🛡️</div>
+      <h2 id="authTitle">PIN Orang Tua</h2>
+      <p id="authSubtitle" class="muted" style="margin-top:6px;">
+        Masukkan PIN (4–6 digit) untuk mengontrol perangkat anak dari jarak jauh.
+      </p>
+      <form id="authForm">
+        <input id="pinInput" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="6" placeholder="••••" autocomplete="off" required />
+        <input id="pinConfirmInput" class="pin-input hidden" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="6" placeholder="Ulangi PIN" autocomplete="off" />
+        <div id="authError" class="error-msg"></div>
+        <button id="authSubmitBtn" type="submit" class="btn btn-primary btn-block" style="margin-top:12px;">Masuk</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. MAIN DASHBOARD -->
+  <div id="dashboard" class="container hidden">
+    <div class="topbar">
+      <div>
+        <h1 style="font-size:22px;">ScreenTime Kontrol Orang Tua</h1>
+        <div class="muted" id="serverUrlLabel">Server lokal aktif</div>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-primary btn-sm" id="btnAddDevice">+ Hubungkan HP Anak</button>
+        <button class="btn btn-subtle btn-sm" id="btnChangePinModal">Ubah PIN</button>
+        <button class="btn btn-subtle btn-sm" id="btnLogout">Keluar</button>
+      </div>
+    </div>
+
+    <!-- Empty state -->
+    <div id="emptyState" class="card hidden" style="text-align:center; padding:36px 20px;">
+      <div style="font-size:40px; margin-bottom:10px;">📱</div>
+      <h3>Belum Ada Perangkat Anak Terhubung</h3>
+      <p class="muted" style="max-width:440px; margin:8px auto 18px;">
+        Klik tombol di bawah untuk membuat kode pairing 6 digit, lalu masukkan kode tersebut di aplikasi <b>ScreenTime Monitoring</b> pada HP/tablet anak.
+      </p>
+      <button class="btn btn-primary" id="btnAddDeviceEmpty">+ Hubungkan Perangkat Anak</button>
+    </div>
+
+    <!-- Device Tabs -->
+    <div id="deviceTabs" class="device-tabs hidden"></div>
+
+    <!-- Selected Device Panel -->
+    <div id="devicePanel" class="hidden">
+      <!-- Status & Instant Screen Lock -->
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <div class="row" style="gap:8px;">
+              <span id="devOnlineDot" class="dot"></span>
+              <h2 id="devName" style="font-size:20px;">Perangkat</h2>
+            </div>
+            <div class="muted" id="devSubMeta" style="margin-top:2px;">-</div>
+          </div>
+          <div class="row">
+            <button class="btn btn-subtle btn-sm" id="btnRenameDevice">Ubah Nama</button>
+            <button class="btn btn-danger-soft btn-sm" id="btnDeleteDevice">Hapus</button>
+          </div>
+        </div>
+
+        <div class="badges" id="devBadges"></div>
+
+        <div class="control-grid">
+          <div class="stat-box">
+            <div class="muted" style="font-weight:600;">Status Timer Saat Ini</div>
+            <div id="devCountdown" class="countdown-big">00:00</div>
+            <div id="devTimerNote" class="muted" style="margin-top:4px;">Tidak ada timer aktif</div>
+          </div>
+
+          <div class="stat-box" style="display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+            <div>
+              <div class="muted" style="font-weight:600;">Kunci Layar Jarak Jauh</div>
+              <div class="muted" style="margin-top:4px;">
+                Langsung matikan &amp; kunci layar HP anak sekarang juga (butuh izin Device Admin aktif).
+              </div>
+            </div>
+            <button id="btnLockScreenNow" class="btn btn-danger btn-block">🔒 Kunci Layar Sekarang</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Remote Timer Control -->
+      <div class="card">
+        <h3 style="font-size:16px;">⏱️ Kontrol Timer Jarak Jauh</h3>
+        <div class="muted" style="margin-top:2px;">Mulai atau hentikan batas waktu bermain langsung dari perangkat ini.</div>
+
+        <div class="chips" id="timerPresets">
+          <button class="chip" data-min="10">10 mnt</button>
+          <button class="chip" data-min="15">15 mnt</button>
+          <button class="chip active" data-min="20">20 mnt</button>
+          <button class="chip" data-min="30">30 mnt</button>
+          <button class="chip" data-min="45">45 mnt</button>
+          <button class="chip" data-min="60">60 mnt</button>
+        </div>
+
+        <div class="row">
+          <input id="remoteMinutes" class="input" type="number" min="1" max="1440" value="20" style="width:110px;" placeholder="Menit" />
+          <input id="remoteChildName" class="input" type="text" maxlength="40" style="flex:1; min-width:160px;" placeholder="Nama anak (opsional)" />
+          <button id="btnRemoteStartTimer" class="btn btn-primary">Mulai Timer</button>
+          <button id="btnRemoteStopTimer" class="btn btn-danger-soft">Hentikan Timer</button>
+        </div>
+      </div>
+
+      <!-- Remote App Lock -->
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <h3 style="font-size:16px;">🚫 Kunci Aplikasi (App Lock)</h3>
+            <div class="muted" id="appLockSummary">Aktifkan sakelar untuk memblokir aplikasi secara instan di HP anak.</div>
+          </div>
+          <div class="row">
+            <button id="btnRefreshApps" class="btn btn-soft btn-sm">↻ Segarkan Daftar</button>
+            <button id="btnUnlockAllApps" class="btn btn-subtle btn-sm">Buka Semua</button>
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:12px;">
+          <input id="appSearch" class="input" type="search" style="flex:1; min-width:180px;" placeholder="Cari aplikasi (YouTube, Roblox, Game...)" />
+          <select id="appFilter" class="input" style="width:auto;">
+            <option value="all">Semua Aplikasi</option>
+            <option value="locked">Hanya Terkunci</option>
+          </select>
+        </div>
+
+        <div id="appList" class="app-list">
+          <div class="muted" style="padding:18px; text-align:center;">Memuat daftar aplikasi…</div>
+        </div>
+      </div>
+
+      <!-- Activity Log -->
+      <div class="card">
+        <h3 style="font-size:16px; margin-bottom:8px;">📋 Riwayat Kontrol Terbaru</h3>
+        <div id="activityLogs" class="muted">Belum ada aktivitas.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAIRING MODAL -->
+  <div id="pairingModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>Hubungkan Perangkat Anak</h3>
+      <p class="muted" style="margin-top:6px;">
+        Buka aplikasi <b>ScreenTime Monitoring</b> di HP/tablet anak → masuk ke dashboard orang tua → masukkan URL server &amp; kode pairing berikut:
+      </p>
+      <div class="stat-box" style="margin-top:10px;">
+        <div class="muted">URL Server:</div>
+        <div class="row" style="justify-content:space-between; margin-top:4px;">
+          <code id="pairServerUrl" style="font-weight:700; font-size:14px;">http://192.168.1.26:8099</code>
+          <button class="btn btn-soft btn-sm" id="btnCopyUrl">Salin</button>
+        </div>
+      </div>
+      <div id="pairCodeDisplay" class="pairing-code">------</div>
+      <div id="pairCodeExpiry" class="muted" style="text-align:center;">Berlaku 10 menit • Sekali pakai</div>
+      <div class="row" style="justify-content:flex-end; margin-top:16px;">
+        <button class="btn btn-subtle" id="btnNewPairCode">Buat Kode Baru</button>
+        <button class="btn btn-primary" id="btnClosePairModal">Selesai</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHANGE PIN MODAL -->
+  <div id="changePinModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>Ubah PIN Dashboard Orang Tua</h3>
+      <form id="changePinForm" style="margin-top:12px; display:flex; flex-direction:column; gap:10px;">
+        <input id="oldPinInput" class="input" type="password" inputmode="numeric" minlength="4" maxlength="6" placeholder="PIN Lama" required />
+        <input id="newPinInput" class="input" type="password" inputmode="numeric" minlength="4" maxlength="6" placeholder="PIN Baru (4–6 digit)" required />
+        <div id="changePinErr" class="error-msg" style="margin:0;"></div>
+        <div class="row" style="justify-content:flex-end; margin-top:6px;">
+          <button type="button" class="btn btn-subtle" id="btnClosePinModal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan PIN</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    const state = {
+      pinSet: false,
+      authenticated: false,
+      serverUrl: location.origin,
+      devices: [],
+      selectedDeviceId: null,
+      appsByDevice: {},
+      pollHandle: null,
+      tickHandle: null,
+      lastFetchMs: Date.now()
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add("hidden"), 2800);
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch(path, {
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+        ...options
+      });
+      const data = await res.json().catch(() => ({ ok: false, error: "Respon tidak valid." }));
+      if (res.status === 401 && path !== "/api/parent/login") {
+        state.authenticated = false;
+        showAuthGate();
+        throw new Error("Sesi berakhir, silakan masukkan PIN kembali.");
+      }
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    function formatCountdown(ms) {
+      const totalSec = Math.max(0, Math.ceil(ms / 1000));
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      const pad = (n) => String(n).padStart(2, "0");
+      return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+    }
+
+    function formatTimeAgo(epochSec) {
+      if (!epochSec) return "belum pernah";
+      const diff = Math.max(0, Math.floor(Date.now() / 1000) - epochSec);
+      if (diff < 10) return "baru saja";
+      if (diff < 60) return `${diff} dtk lalu`;
+      if (diff < 3600) return `${Math.floor(diff / 60)} mnt lalu`;
+      return `${Math.floor(diff / 3600)} jam lalu`;
+    }
+
+    function formatClock(epochSec) {
+      return new Date(epochSec * 1000).toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+    }
+
+    function showAuthGate() {
+      clearInterval(state.pollHandle);
+      clearInterval(state.tickHandle);
+      $("dashboard").classList.add("hidden");
+      $("authGate").classList.remove("hidden");
+      $("authError").textContent = "";
+      $("pinInput").value = "";
+      $("pinConfirmInput").value = "";
+
+      if (!state.pinSet) {
+        $("authTitle").textContent = "Buat PIN Dashboard Orang Tua";
+        $("authSubtitle").textContent = "Buat PIN 4–6 digit agar anak tidak bisa membuka halaman kontrol ini.";
+        $("pinConfirmInput").classList.remove("hidden");
+        $("pinConfirmInput").required = true;
+        $("authSubmitBtn").textContent = "Simpan & Masuk";
+      } else {
+        $("authTitle").textContent = "PIN Orang Tua";
+        $("authSubtitle").textContent = "Masukkan PIN untuk mengontrol perangkat anak.";
+        $("pinConfirmInput").classList.add("hidden");
+        $("pinConfirmInput").required = false;
+        $("authSubmitBtn").textContent = "Masuk";
+      }
+      $("pinInput").focus();
+    }
+
+    function showDashboard() {
+      $("authGate").classList.add("hidden");
+      $("dashboard").classList.remove("hidden");
+      $("serverUrlLabel").textContent = `Server: ${state.serverUrl}`;
+      refreshDevices(true);
+      clearInterval(state.pollHandle);
+      state.pollHandle = setInterval(() => refreshDevices(false), 4000);
+      clearInterval(state.tickHandle);
+      state.tickHandle = setInterval(updateLiveCountdownTick, 1000);
+    }
+
+    async function init() {
+      try {
+        const auth = await api("/api/parent/auth-status");
+        state.pinSet = auth.pin_set;
+        state.authenticated = auth.authenticated;
+        state.serverUrl = auth.server_url || location.origin;
+        if (state.authenticated) {
+          showDashboard();
+        } else {
+          showAuthGate();
+        }
+      } catch (e) {
+        showAuthGate();
+        $("authError").textContent = e.message;
+      }
+    }
+
+    $("authForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      $("authError").textContent = "";
+      const pin = $("pinInput").value.trim();
+      if (!/^\d{4,6}$/.test(pin)) {
+        $("authError").textContent = "PIN harus 4 sampai 6 digit angka.";
+        return;
+      }
+      try {
+        if (!state.pinSet) {
+          const confirmPin = $("pinConfirmInput").value.trim();
+          if (pin !== confirmPin) {
+            $("authError").textContent = "Konfirmasi PIN tidak cocok.";
+            return;
+          }
+          await api("/api/parent/setup-pin", { method: "POST", body: JSON.stringify({ pin }) });
+          state.pinSet = true;
+        } else {
+          await api("/api/parent/login", { method: "POST", body: JSON.stringify({ pin }) });
+        }
+        state.authenticated = true;
+        showDashboard();
+      } catch (err) {
+        $("authError").textContent = err.message;
+      }
+    });
+
+    async function refreshDevices(loadDetails) {
+      try {
+        const res = await api("/api/parent/devices");
+        state.devices = res.devices || [];
+        state.lastFetchMs = Date.now();
+        if (state.devices.length === 0) {
+          state.selectedDeviceId = null;
+          $("emptyState").classList.remove("hidden");
+          $("deviceTabs").classList.add("hidden");
+          $("devicePanel").classList.add("hidden");
+          return;
+        }
+        if (!state.selectedDeviceId || !state.devices.some((d) => d.device_id === state.selectedDeviceId)) {
+          state.selectedDeviceId = state.devices[0].device_id;
+          loadDetails = true;
+        }
+        $("emptyState").classList.add("hidden");
+        $("deviceTabs").classList.remove("hidden");
+        $("devicePanel").classList.remove("hidden");
+        renderDeviceTabs();
+        renderSelectedDevice();
+        if (loadDetails) {
+          await Promise.all([loadDeviceApps(state.selectedDeviceId), loadDeviceLogs(state.selectedDeviceId)]);
+        }
+      } catch (e) {
+        // silent on background poll
+      }
+    }
+
+    function getSelectedDevice() {
+      return state.devices.find((d) => d.device_id === state.selectedDeviceId) || null;
+    }
+
+    function renderDeviceTabs() {
+      const container = $("deviceTabs");
+      container.innerHTML = "";
+      state.devices.forEach((dev) => {
+        const btn = document.createElement("button");
+        btn.className = "device-tab" + (dev.device_id === state.selectedDeviceId ? " active" : "");
+        btn.innerHTML = `<span class="dot ${dev.online ? "online" : ""}"></span><span>${escapeHtml(dev.device_name)}</span>`;
+        btn.onclick = async () => {
+          state.selectedDeviceId = dev.device_id;
+          renderDeviceTabs();
+          renderSelectedDevice();
+          await Promise.all([loadDeviceApps(dev.device_id), loadDeviceLogs(dev.device_id)]);
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    function renderSelectedDevice() {
+      const dev = getSelectedDevice();
+      if (!dev) return;
+
+      $("devOnlineDot").className = "dot" + (dev.online ? " online" : "");
+      $("devName").textContent = dev.child_name ? `${dev.device_name} (${dev.child_name})` : dev.device_name;
+      $("devSubMeta").textContent = `${dev.online ? "Online" : "Offline"} • Terakhir aktif ${formatTimeAgo(dev.last_seen_at)}${dev.app_version ? ` • v${dev.app_version}` : ""}`;
+
+      if (!$("remoteChildName").matches(":focus") && dev.child_name && !$("remoteChildName").value) {
+        $("remoteChildName").value = dev.child_name;
+      }
+
+      const badges = [];
+      badges.push(`<span class="badge ${dev.device_admin_active ? "ok" : "warn"}">${dev.device_admin_active ? "✓ Kunci Layar Aktif" : "⚠ Izin Kunci Layar Belum Aktif"}</span>`);
+      badges.push(`<span class="badge ${dev.accessibility_active ? "ok" : "warn"}">${dev.accessibility_active ? "✓ Kunci Aplikasi Aktif" : "⚠ Izin Accessibility Belum Aktif"}</span>`);
+      if (dev.battery_pct >= 0) {
+        badges.push(`<span class="badge">🔋 ${dev.battery_pct}%</span>`);
+      }
+      if (dev.foreground_app_label) {
+        badges.push(`<span class="badge info">📱 Sedang buka: ${escapeHtml(dev.foreground_app_label)}</span>`);
+      }
+      badges.push(`<span class="badge">🚫 ${dev.locked_count} aplikasi terkunci</span>`);
+      $("devBadges").innerHTML = badges.join("");
+
+      updateLiveCountdownTick();
+      $("btnRemoteStopTimer").disabled = !dev.timer_running;
+    }
+
+    function updateLiveCountdownTick() {
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      if (dev.timer_running) {
+        const elapsed = Date.now() - state.lastFetchMs;
+        const remaining = Math.max(0, dev.timer_remaining_ms - elapsed);
+        $("devCountdown").textContent = formatCountdown(remaining);
+        $("devTimerNote").textContent = "Timer sedang berjalan di HP anak";
+      } else {
+        $("devCountdown").textContent = "00:00";
+        $("devTimerNote").textContent = "Tidak ada timer aktif";
+      }
+    }
+
+    async function loadDeviceApps(deviceId) {
+      try {
+        const res = await api(`/api/parent/devices/${encodeURIComponent(deviceId)}/apps`);
+        state.appsByDevice[deviceId] = res.apps || [];
+        renderAppList();
+      } catch (e) {
+        $("appList").innerHTML = `<div class="muted" style="padding:16px; text-align:center;">${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    function renderAppList() {
+      const devId = state.selectedDeviceId;
+      const allApps = state.appsByDevice[devId] || [];
+      const query = $("appSearch").value.trim().toLowerCase();
+      const filter = $("appFilter").value;
+
+      const lockedCount = allApps.filter((a) => a.locked).length;
+      $("appLockSummary").textContent = `${lockedCount} dari ${allApps.length} aplikasi sedang dikunci.`;
+
+      const filtered = allApps.filter((a) => {
+        if (filter === "locked" && !a.locked) return false;
+        if (query && !a.app_label.toLowerCase().includes(query) && !a.package_name.toLowerCase().includes(query)) {
+          return false;
+        }
+        return true;
+      });
+
+      const listEl = $("appList");
+      if (allApps.length === 0) {
+        listEl.innerHTML = `<div class="muted" style="padding:20px; text-align:center;">Belum ada daftar aplikasi. Klik <b>Segarkan Daftar</b> saat HP anak online.</div>`;
+        return;
+      }
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="muted" style="padding:20px; text-align:center;">Tidak ada aplikasi yang cocok dengan pencarian.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = "";
+      filtered.forEach((app) => {
+        const row = document.createElement("div");
+        row.className = "app-item" + (app.locked ? " locked" : "");
+        row.innerHTML = `
+          <div class="app-meta">
+            <div class="app-name">${app.locked ? "🔒 " : ""}${escapeHtml(app.app_label)}</div>
+            <div class="app-pkg">${escapeHtml(app.package_name)}</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" ${app.locked ? "checked" : ""} />
+            <span class="slider"></span>
+          </label>
+        `;
+        const checkbox = row.querySelector("input");
+        checkbox.addEventListener("change", async () => {
+          const nextLocked = checkbox.checked;
+          checkbox.disabled = true;
+          try {
+            await api(`/api/parent/devices/${encodeURIComponent(devId)}/apps/toggle`, {
+              method: "POST",
+              body: JSON.stringify({ package_name: app.package_name, locked: nextLocked })
+            });
+            app.locked = nextLocked;
+            renderAppList();
+            showToast(nextLocked ? `${app.app_label} dikunci` : `${app.app_label} dibuka`);
+            loadDeviceLogs(devId);
+            refreshDevices(false);
+          } catch (err) {
+            checkbox.checked = !nextLocked;
+            showToast("Gagal: " + err.message);
+          } finally {
+            checkbox.disabled = false;
+          }
+        });
+        listEl.appendChild(row);
+      });
+    }
+
+    async function loadDeviceLogs(deviceId) {
+      try {
+        const res = await api(`/api/parent/devices/${encodeURIComponent(deviceId)}/logs`);
+        const logs = res.logs || [];
+        if (logs.length === 0) {
+          $("activityLogs").textContent = "Belum ada aktivitas.";
+          return;
+        }
+        $("activityLogs").innerHTML = logs.slice(0, 12).map((l) => `
+          <div class="log-item">
+            <span>${escapeHtml(l.detail || l.action)}</span>
+            <span class="muted" style="white-space:nowrap;">${formatClock(l.created_at)}</span>
+          </div>
+        `).join("");
+      } catch (_) {}
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // --- Event Listeners ---
+    $("appSearch").addEventListener("input", renderAppList);
+    $("appFilter").addEventListener("change", renderAppList);
+
+    $("timerPresets").addEventListener("click", (e) => {
+      const chip = e.target.closest(".chip");
+      if (!chip) return;
+      document.querySelectorAll("#timerPresets .chip").forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      $("remoteMinutes").value = chip.dataset.min;
+    });
+
+    $("btnLockScreenNow").addEventListener("click", async () => {
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      try {
+        await api(`/api/parent/devices/${encodeURIComponent(dev.device_id)}/lock-screen`, {
+          method: "POST",
+          body: JSON.stringify({ announce: true })
+        });
+        showToast("Perintah kunci layar dikirim!");
+        loadDeviceLogs(dev.device_id);
+      } catch (e) {
+        showToast("Gagal: " + e.message);
+      }
+    });
+
+    $("btnRemoteStartTimer").addEventListener("click", async () => {
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      const minutes = parseInt($("remoteMinutes").value, 10);
+      const userName = $("remoteChildName").value.trim();
+      if (!minutes || minutes < 1 || minutes > 1440) {
+        showToast("Masukkan durasi 1–1440 menit.");
+        return;
+      }
+      try {
+        await api(`/api/parent/devices/${encodeURIComponent(dev.device_id)}/timer/start`, {
+          method: "POST",
+          body: JSON.stringify({ minutes, user_name: userName })
+        });
+        showToast(`Timer ${minutes} menit dikirim ke HP anak.`);
+        setTimeout(() => refreshDevices(false), 1000);
+        loadDeviceLogs(dev.device_id);
+      } catch (e) {
+        showToast("Gagal: " + e.message);
+      }
+    });
+
+    $("btnRemoteStopTimer").addEventListener("click", async () => {
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      try {
+        await api(`/api/parent/devices/${encodeURIComponent(dev.device_id)}/timer/stop`, {
+          method: "POST",
+          body: JSON.stringify({})
+        });
+        showToast("Perintah hentikan timer dikirim.");
+        setTimeout(() => refreshDevices(false), 1000);
+        loadDeviceLogs(dev.device_id);
+      } catch (e) {
+        showToast("Gagal: " + e.message);
+      }
+    });
+
+    $("btnRefreshApps").addEventListener("click", async () => {
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      try {
+        await api(`/api/parent/devices/${encodeURIComponent(dev.device_id)}/refresh-apps`, {
+          method: "POST",
+          body: JSON.stringify({})
+        });
+        showToast("Meminta daftar aplikasi terbaru dari HP anak…");
+        setTimeout(() => loadDeviceApps(dev.device_id), 2000);
+      } catch (e) {
+        showToast("Gagal: " + e.message);
+      }
+    });
+
+    $("btnUnlockAllApps").addEventListener("click", async () => {
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      if (!confirm("Buka kunci semua aplikasi pada perangkat ini?")) return;
+      try {
+        await api(`/api/parent/devices/${encodeURIComponent(dev.device_id)}/locked-apps`, {
+          method: "PUT",
+          body: JSON.stringify({ locked_packages: [] })
+        });
+        await loadDeviceApps(dev.device_id);
+        showToast("Semua aplikasi dibuka kuncinya.");
+        loadDeviceLogs(dev.device_id);
+        refreshDevices(false);
+      } catch (e) {
+        showToast("Gagal: " + e.message);
+      }
+    });
+
+    $("btnRenameDevice").addEventListener("click", async () => {
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      const newName = prompt("Nama perangkat:", dev.device_name);
+      if (newName === null) return;
+      const newChild = prompt("Nama anak (opsional):", dev.child_name || "");
+      if (newChild === null) return;
+      try {
+        await api(`/api/parent/devices/${encodeURIComponent(dev.device_id)}/rename`, {
+          method: "POST",
+          body: JSON.stringify({ device_name: newName, child_name: newChild })
+        });
+        showToast("Nama perangkat diperbarui.");
+        refreshDevices(false);
+      } catch (e) {
+        showToast("Gagal: " + e.message);
+      }
+    });
+
+    $("btnDeleteDevice").addEventListener("click", async () => {
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      if (!confirm(`Hapus perangkat "${dev.device_name}" dari dashboard?`)) return;
+      try {
+        await api(`/api/parent/devices/${encodeURIComponent(dev.device_id)}`, { method: "DELETE" });
+        showToast("Perangkat dihapus.");
+        refreshDevices(true);
+      } catch (e) {
+        showToast("Gagal: " + e.message);
+      }
+    });
+
+    // Pairing Modal
+    async function openPairingModal() {
+      $("pairingModal").classList.remove("hidden");
+      $("pairCodeDisplay").textContent = "......";
+      try {
+        const res = await api("/api/parent/pairing-code", { method: "POST", body: JSON.stringify({}) });
+        $("pairServerUrl").textContent = res.server_url;
+        $("pairCodeDisplay").textContent = res.code;
+      } catch (e) {
+        $("pairCodeDisplay").textContent = "ERROR";
+        showToast(e.message);
+      }
+    }
+
+    $("btnAddDevice").addEventListener("click", openPairingModal);
+    $("btnAddDeviceEmpty").addEventListener("click", openPairingModal);
+    $("btnNewPairCode").addEventListener("click", openPairingModal);
+    $("btnClosePairModal").addEventListener("click", () => {
+      $("pairingModal").classList.add("hidden");
+      refreshDevices(true);
+    });
+    $("btnCopyUrl").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("pairServerUrl").textContent);
+        showToast("URL server disalin!");
+      } catch (_) {
+        showToast($("pairServerUrl").textContent);
+      }
+    });
+
+    // Change PIN Modal
+    $("btnChangePinModal").addEventListener("click", () => {
+      $("oldPinInput").value = "";
+      $("newPinInput").value = "";
+      $("changePinErr").textContent = "";
+      $("changePinModal").classList.remove("hidden");
+    });
+    $("btnClosePinModal").addEventListener("click", () => $("changePinModal").classList.add("hidden"));
+    $("changePinForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      $("changePinErr").textContent = "";
+      try {
+        await api("/api/parent/change-pin", {
+          method: "POST",
+          body: JSON.stringify({
+            old_pin: $("oldPinInput").value.trim(),
+            new_pin: $("newPinInput").value.trim()
+          })
+        });
+        $("changePinModal").classList.add("hidden");
+        showToast("PIN berhasil diubah.");
+      } catch (err) {
+        $("changePinErr").textContent = err.message;
+      }
+    });
+
+    $("btnLogout").addEventListener("click", async () => {
+      await api("/api/parent/logout", { method: "POST", body: JSON.stringify({}) }).catch(() => {});
+      state.authenticated = false;
+      showAuthGate();
+    });
+
+    init();
+  </script>
+</body>
+</html>

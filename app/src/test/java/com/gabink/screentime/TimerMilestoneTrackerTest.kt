@@ -105,4 +105,77 @@ class TimerMilestoneTrackerTest {
         assertFalse(AppVersionComparator.isNewerVersion("v1.0.0", "1.0.0"))
         assertFalse(AppVersionComparator.isNewerVersion("1.0.0", "1.0.1"))
     }
+
+    @Test
+    fun appLockPolicy_normalizesServerUrlAndEvaluatesLocks() {
+        assertEquals("http://192.168.1.26:8099", AppLockPolicy.normalizeServerUrl("192.168.1.26:8099/"))
+        assertEquals("https://parent.example.com", AppLockPolicy.normalizeServerUrl("  https://parent.example.com/// "))
+        assertEquals("", AppLockPolicy.normalizeServerUrl("   "))
+
+        val locked = setOf("com.google.android.youtube", "com.roblox.client")
+        val selfPkg = "com.gabink.screentime"
+
+        // Locked app blocked normally
+        assertTrue(
+            AppLockPolicy.shouldBlockPackage(
+                packageName = "com.google.android.youtube",
+                selfPackageName = selfPkg,
+                lockedPackages = locked,
+                tempUnlockExpiryByPackage = emptyMap(),
+                nowElapsedMs = 1_000L
+            )
+        )
+
+        // App not in locked set is allowed
+        assertFalse(
+            AppLockPolicy.shouldBlockPackage(
+                packageName = "com.android.calculator2",
+                selfPackageName = selfPkg,
+                lockedPackages = locked,
+                tempUnlockExpiryByPackage = emptyMap(),
+                nowElapsedMs = 1_000L
+            )
+        )
+
+        // Self package and system UI are never blocked
+        assertFalse(
+            AppLockPolicy.shouldBlockPackage(
+                packageName = selfPkg,
+                selfPackageName = selfPkg,
+                lockedPackages = setOf(selfPkg),
+                tempUnlockExpiryByPackage = emptyMap(),
+                nowElapsedMs = 1_000L
+            )
+        )
+        assertFalse(
+            AppLockPolicy.shouldBlockPackage(
+                packageName = "com.android.systemui",
+                selfPackageName = selfPkg,
+                lockedPackages = setOf("com.android.systemui"),
+                tempUnlockExpiryByPackage = emptyMap(),
+                nowElapsedMs = 1_000L
+            )
+        )
+
+        // Temporary parent unlock allows access until expiry, then blocks again
+        val tempUnlocks = mapOf("com.google.android.youtube" to 60_000L)
+        assertFalse(
+            AppLockPolicy.shouldBlockPackage(
+                packageName = "com.google.android.youtube",
+                selfPackageName = selfPkg,
+                lockedPackages = locked,
+                tempUnlockExpiryByPackage = tempUnlocks,
+                nowElapsedMs = 30_000L
+            )
+        )
+        assertTrue(
+            AppLockPolicy.shouldBlockPackage(
+                packageName = "com.google.android.youtube",
+                selfPackageName = selfPkg,
+                lockedPackages = locked,
+                tempUnlockExpiryByPackage = tempUnlocks,
+                nowElapsedMs = 60_000L
+            )
+        )
+    }
 }
