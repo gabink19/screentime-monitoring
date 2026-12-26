@@ -56,10 +56,8 @@
     <string name="update_checking">Memeriksa pembaruan di GitHub…</string>
     <string name="update_up_to_date">Aplikasi sudah versi terbaru (v%1$s).</string>
     <string name="update_available_title">Update Tersedia (v%1$s)</string>
-    <string name="update_download_install">Unduh &amp; Pasang</string>
+    <string name="update_open_release">Buka Halaman Rilis</string>
     <string name="update_later">Nanti</string>
-    <string name="update_downloading">Mengunduh &amp; memverifikasi signature (%1$d%%)…</string>
-    <string name="update_permission_install">Izinkan pemasangan aplikasi dari sumber ini lalu tekan Pasang lagi.</string>
 
     <!-- Accessibility & App Lock -->
     <string name="accessibility_service_label">Kunci Aplikasi ScreenTime</string>

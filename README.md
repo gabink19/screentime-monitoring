@@ -13,7 +13,7 @@ Aplikasi Android (Kotlin) + Web Dashboard Orang Tua untuk membatasi waktu main H
   - **Kunci Aplikasi (App Lock)** via `AccessibilityService`: blokir instan begitu anak membuka aplikasi yang dikunci (YouTube, game, dll.), dengan layar blokir & opsi buka sementara 10 menit menggunakan PIN orang tua.
   - **Kontrol Timer Jarak Jauh**: mulai atau hentikan timer dari HP orang tua.
   - **Monitoring Ringkas**: status online/offline, baterai, izin aktif, dan aplikasi yang sedang dibuka.
-- **In-App Updater via GitHub Releases**: cek versi terbaru, unduh APK, dan verifikasi signature SHA-256 sebelum pemasangan.
+- **Cek Update via GitHub Releases**: memeriksa versi terbaru dan membuka halaman GitHub Releases di browser (tanpa izin `REQUEST_INSTALL_PACKAGES`).
 
 ## Izin di Perangkat Anak
 - **Device Administrator (`BIND_DEVICE_ADMIN`)**: mematikan layar dan mengunci perangkat (saat timer habis maupun perintah kunci layar jarak jauh).
