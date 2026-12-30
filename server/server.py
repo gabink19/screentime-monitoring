@@ -44,6 +44,7 @@ MAX_WAIT_SECONDS = 25
 DEFAULT_DAILY_LIMIT_HOURS = 2.0
 DAILY_USAGE_WARNING_RATIO = 0.80
 MAX_HEARTBEAT_DELTA_SECONDS = 120
+ALLOWED_TIMER_MINUTES = (10, 20, 30, 40, 50, 60)
 DAY_NAMES_ID = ("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
 
 
@@ -1375,8 +1376,11 @@ def create_handler(
                         minutes = int(body.get("minutes", 20))
                     except (TypeError, ValueError):
                         minutes = 0
-                    if minutes < 1 or minutes > 1440:
-                        self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Durasi harus 1–1440 menit."})
+                    if minutes not in ALLOWED_TIMER_MINUTES:
+                        self._send_json(
+                            HTTPStatus.BAD_REQUEST,
+                            {"ok": False, "error": "Pilihan durasi hanya 10, 20, 30, 40, 50, atau 60 menit."},
+                        )
                         return
                     user_name = str(body.get("user_name") or "").strip()
                     cmd = store.enqueue_command(

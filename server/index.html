@@ -627,15 +627,22 @@
 
         <div class="chips" id="timerPresets">
           <button class="chip" data-min="10">10 mnt</button>
-          <button class="chip" data-min="15">15 mnt</button>
           <button class="chip active" data-min="20">20 mnt</button>
           <button class="chip" data-min="30">30 mnt</button>
-          <button class="chip" data-min="45">45 mnt</button>
+          <button class="chip" data-min="40">40 mnt</button>
+          <button class="chip" data-min="50">50 mnt</button>
           <button class="chip" data-min="60">60 mnt</button>
         </div>
 
         <div class="row">
-          <input id="remoteMinutes" class="input" type="number" min="1" max="1440" value="20" style="width:110px;" placeholder="Menit" />
+          <select id="remoteMinutes" class="input" style="width:120px;" aria-label="Durasi timer (menit)">
+            <option value="10">10 menit</option>
+            <option value="20" selected>20 menit</option>
+            <option value="30">30 menit</option>
+            <option value="40">40 menit</option>
+            <option value="50">50 menit</option>
+            <option value="60">60 menit</option>
+          </select>
           <input id="remoteChildName" class="input" type="text" maxlength="40" style="flex:1; min-width:160px;" placeholder="Nama anak (opsional)" />
           <button id="btnRemoteStartTimer" class="btn btn-primary">Mulai Timer</button>
           <button id="btnRemoteStopTimer" class="btn btn-danger-soft">Hentikan Timer</button>
@@ -1296,6 +1303,12 @@
       $("remoteMinutes").value = chip.dataset.min;
     });
 
+    $("remoteMinutes").addEventListener("change", (e) => {
+      document.querySelectorAll("#timerPresets .chip").forEach((c) => {
+        c.classList.toggle("active", c.dataset.min === e.target.value);
+      });
+    });
+
     $("btnLockScreenNow").addEventListener("click", async () => {
       const dev = getSelectedDevice();
       if (!dev) return;
@@ -1316,8 +1329,9 @@
       if (!dev) return;
       const minutes = parseInt($("remoteMinutes").value, 10);
       const userName = $("remoteChildName").value.trim();
-      if (!minutes || minutes < 1 || minutes > 1440) {
-        showToast("Masukkan durasi 1–1440 menit.");
+      const allowedMinutes = [10, 20, 30, 40, 50, 60];
+      if (!allowedMinutes.includes(minutes)) {
+        showToast("Pilihan durasi hanya 10, 20, 30, 40, 50, atau 60 menit.");
         return;
       }
       try {

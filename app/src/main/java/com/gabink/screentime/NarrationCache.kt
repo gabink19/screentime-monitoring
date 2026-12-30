@@ -64,8 +64,12 @@ object NarrationCache {
         }
         val targets = listOf(
             "start" to TimerUiState.AUTO_START_MINUTES,
-            "start" to TimerUiState.DEFAULT_MINUTES,
-            "start" to TimerUiState.OVERTIME_MINUTES,
+            "start" to 10,
+            "start" to 20,
+            "start" to 30,
+            "start" to 40,
+            "start" to 50,
+            "start" to 60,
             "five_minutes" to 5,
             "time_up" to 1
         )

@@ -270,6 +270,10 @@ class ScreenTimeServerTest(unittest.TestCase):
         self.assertEqual(sync4["commands"], [])
 
         # 9. Narrator mode (sebut nama Rara / tanpa nama) tersimpan & ikut di payload sync
+        code, _ = self._req("/api/parent/devices/tab-anak-01/timer/start", "POST", {"minutes": 15})
+        self.assertEqual(code, 400)
+        code, _ = self._req("/api/parent/devices/tab-anak-01/timer/start", "POST", {"minutes": 30})
+        self.assertEqual(code, 200)
         self.assertEqual(sync4["narrator_mode"], "name")
         code, _ = self._req("/api/parent/devices/tab-anak-01/narrator", "POST", {"mode": "salah"})
         self.assertEqual(code, 400)
