@@ -11,3 +11,4 @@ local.properties
 app/build/
 server/data/
 server/__pycache__/
+server/.env

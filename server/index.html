@@ -667,6 +667,17 @@
           <span class="st-legend-item"><span class="st-legend-dot" style="background:#F59E0B;"></span>Mendekati batas (80%–99%)</span>
           <span class="st-legend-item"><span class="st-legend-dot" style="background:#DC2626;"></span>Mencapai / melebihi batas (≥ 100%)</span>
         </div>
+
+        <div class="row" style="margin-top:14px; justify-content:space-between; align-items:center;">
+          <div>
+            <div style="font-weight:600; font-size:14px;">🔊 Suara Narator Anak</div>
+            <div class="muted" id="narratorStatus">Suara Gemini TTS (GetRun) yang ramah untuk anak.</div>
+          </div>
+          <select id="narratorMode" class="input" style="width:auto;" aria-label="Mode suara narator">
+            <option value="name">Sebut nama Rara</option>
+            <option value="none">Tanpa menyebut nama</option>
+          </select>
+        </div>
       </div>
 
       <!-- Remote App Lock -->
@@ -931,6 +942,7 @@
         $("devicePanel").classList.remove("hidden");
         renderDeviceTabs();
         renderSelectedDevice();
+        syncNarratorSelect();
         if (loadDetails) {
           await Promise.all([
             loadDeviceApps(state.selectedDeviceId),
@@ -1234,6 +1246,31 @@
         renderScreenTimeChart(res);
         showToast(`Batas harian disimpan: ${hours} jam/hari.`);
         refreshDevices(false);
+      } catch (err) {
+        showToast("Gagal: " + err.message);
+      }
+    });
+
+    function syncNarratorSelect() {
+      const dev = getSelectedDevice();
+      const sel = $("narratorMode");
+      if (!dev || !sel || document.activeElement === sel) return;
+      sel.value = dev.narrator_mode === "none" ? "none" : "name";
+    }
+
+    $("narratorMode").addEventListener("change", async (e) => {
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      try {
+        const res = await api(`/api/parent/devices/${encodeURIComponent(dev.device_id)}/narrator`, {
+          method: "POST",
+          body: JSON.stringify({ mode: e.target.value })
+        });
+        dev.narrator_mode = res.narrator_mode;
+        $("narratorStatus").textContent = res.narrator_ready
+          ? "Tersimpan. Klip suara sedang disiapkan di server."
+          : "Tersimpan, tetapi GETRUN_API_KEY belum diisi di server/.env (memakai suara bawaan tablet).";
+        showToast("Mode narator disimpan.");
       } catch (err) {
         showToast("Gagal: " + err.message);
       }

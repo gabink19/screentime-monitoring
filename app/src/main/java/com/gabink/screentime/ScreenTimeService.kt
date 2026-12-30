@@ -51,7 +51,15 @@ class ScreenTimeService : Service() {
 
             when (tracker.onTick(remainingMs)) {
                 TimerMilestoneTracker.Milestone.FIVE_MINUTES_LEFT -> {
-                    voiceAnnouncer?.speak(NarrationMessages.onFiveMinutesLeft(currentUserName))
+                    val narratorName = RemoteConfigManager.resolveNarratorName(
+                        this@ScreenTimeService,
+                        currentUserName
+                    )
+                    voiceAnnouncer?.speakNarration(
+                        kind = "five_minutes",
+                        minutes = 5,
+                        fallbackText = NarrationMessages.onFiveMinutesLeft(narratorName)
+                    )
                 }
 
                 TimerMilestoneTracker.Milestone.TIME_UP -> {
@@ -124,7 +132,12 @@ class ScreenTimeService : Service() {
             )
         )
 
-        voiceAnnouncer?.speak(NarrationMessages.onStart(currentUserName, minutes))
+        val narratorName = RemoteConfigManager.resolveNarratorName(this, currentUserName)
+        voiceAnnouncer?.speakNarration(
+            kind = "start",
+            minutes = minutes,
+            fallbackText = NarrationMessages.onStart(narratorName, minutes)
+        )
         handler.postDelayed(tickRunnable, TICK_INTERVAL_MS)
     }
 
@@ -189,9 +202,14 @@ class ScreenTimeService : Service() {
         updateNotification(0L)
 
         val announcer = voiceAnnouncer
-        val timeUpMessage = NarrationMessages.onTimeUp(currentUserName)
+        val narratorName = RemoteConfigManager.resolveNarratorName(this, currentUserName)
+        val timeUpMessage = NarrationMessages.onTimeUp(narratorName)
         if (announcer != null) {
-            announcer.speak(timeUpMessage) {
+            announcer.speakNarration(
+                kind = "time_up",
+                minutes = 1,
+                fallbackText = timeUpMessage
+            ) {
                 ScreenTimeDeviceAdminReceiver.lockDeviceNow(this)
                 TimerStateHolder.reset()
                 stopForeground(STOP_FOREGROUND_REMOVE)

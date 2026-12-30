@@ -4,14 +4,17 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.media.ToneGenerator
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import java.io.File
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 /**
  * Speaks Indonesian countdown announcements using Android TextToSpeech,
@@ -31,6 +34,8 @@ class VoiceAnnouncer(context: Context) : TextToSpeech.OnInitListener {
     private val pendingQueue = ArrayDeque<PendingSpeech>()
 
     private var tts: TextToSpeech? = TextToSpeech(appContext, this)
+    private var mediaPlayer: MediaPlayer? = null
+    private val fetchExecutor = Executors.newSingleThreadExecutor()
     private var isReady = false
     private var isFailed = false
     private var activeFocusRequest: AudioFocusRequest? = null
@@ -73,6 +78,81 @@ class VoiceAnnouncer(context: Context) : TextToSpeech.OnInitListener {
             isFailed = true
             flushPendingAsFallback()
         }
+    }
+
+    /**
+     * Plays a cached GetRun Gemini TTS MP3 clip if available; otherwise falls back immediately
+     * to Android TextToSpeech while prefetching the clip in the background for next time.
+     */
+    fun speakNarration(
+        kind: String,
+        minutes: Int,
+        fallbackText: String,
+        onComplete: (() -> Unit)? = null
+    ) {
+        val cachedFile = NarrationCache.getCachedClip(appContext, kind, minutes)
+        if (cachedFile != null) {
+            mainHandler.post { playAudioFile(cachedFile, fallbackText, onComplete) }
+            return
+        }
+        if (RemoteConfigManager.isNarratorReady(appContext)) {
+            fetchExecutor.execute {
+                NarrationCache.fetchAndCacheClip(appContext, kind, minutes)
+            }
+        }
+        speak(fallbackText, onComplete)
+    }
+
+    private fun playAudioFile(file: File, fallbackText: String, onComplete: (() -> Unit)?) {
+        stopMediaPlayer()
+        requestTransientFocus()
+        playChime()
+
+        val utteranceId = UUID.randomUUID().toString()
+        if (onComplete != null) {
+            completionCallbacks[utteranceId] = onComplete
+            mainHandler.postDelayed({ finishUtterance(utteranceId) }, MEDIA_FALLBACK_TIMEOUT_MS)
+        }
+
+        try {
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(speechAttributes)
+                setDataSource(file.absolutePath)
+                setOnCompletionListener {
+                    stopMediaPlayer()
+                    finishUtterance(utteranceId)
+                }
+                setOnErrorListener { _, _, _ ->
+                    stopMediaPlayer()
+                    val pendingCallback = completionCallbacks.remove(utteranceId)
+                    speak(fallbackText, pendingCallback)
+                    true
+                }
+                prepare()
+                start()
+            }
+            mediaPlayer = mp
+        } catch (_: Exception) {
+            stopMediaPlayer()
+            val pendingCallback = completionCallbacks.remove(utteranceId)
+            speak(fallbackText, pendingCallback)
+        }
+    }
+
+    private fun stopMediaPlayer() {
+        mediaPlayer?.let { mp ->
+            try {
+                if (mp.isPlaying) mp.stop()
+            } catch (_: IllegalStateException) {
+                // Ignore if already stopped.
+            }
+            try {
+                mp.release()
+            } catch (_: Exception) {
+                // Ignore release errors.
+            }
+        }
+        mediaPlayer = null
     }
 
     fun speak(text: String, onComplete: (() -> Unit)? = null) {
@@ -169,6 +249,8 @@ class VoiceAnnouncer(context: Context) : TextToSpeech.OnInitListener {
         mainHandler.removeCallbacksAndMessages(null)
         completionCallbacks.clear()
         pendingQueue.clear()
+        stopMediaPlayer()
+        fetchExecutor.shutdownNow()
         abandonFocus()
         tts?.stop()
         tts?.shutdown()
@@ -177,5 +259,6 @@ class VoiceAnnouncer(context: Context) : TextToSpeech.OnInitListener {
 
     companion object {
         private const val FALLBACK_TIMEOUT_MS = 6000L
+        private const val MEDIA_FALLBACK_TIMEOUT_MS = 12000L
     }
 }

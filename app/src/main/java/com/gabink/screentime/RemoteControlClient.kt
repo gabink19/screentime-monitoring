@@ -40,7 +40,10 @@ object RemoteControlClient {
         val policyVersion: Int,
         val lockedPackages: Set<String>,
         val commands: List<RemoteCommand>,
-        val dailyLimitReached: Boolean = false
+        val dailyLimitReached: Boolean = false,
+        val narratorMode: String = "name",
+        val narratorVersion: String = "",
+        val narratorReady: Boolean = false
     )
 
     class UnauthorizedException(message: String) : IOException(message)
@@ -102,8 +105,41 @@ object RemoteControlClient {
             policyVersion = json.optInt("policy_version", 0),
             lockedPackages = jsonArrayToSet(json.optJSONArray("locked_packages")),
             commands = commands,
-            dailyLimitReached = json.optBoolean("daily_limit_reached", false)
+            dailyLimitReached = json.optBoolean("daily_limit_reached", false),
+            narratorMode = json.optString("narrator_mode", "name"),
+            narratorVersion = json.optString("narrator_version", ""),
+            narratorReady = json.optBoolean("narrator_ready", false)
         )
+    }
+
+    fun downloadNarrationAudio(
+        serverUrl: String,
+        token: String,
+        kind: String,
+        minutes: Int
+    ): ByteArray? {
+        val base = AppLockPolicy.normalizeServerUrl(serverUrl)
+        val url = "$base/api/device/narration?kind=$kind&minutes=$minutes"
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8_000
+            readTimeout = 95_000
+            setRequestProperty("Accept", "audio/mpeg")
+            if (token.isNotBlank()) {
+                setRequestProperty("X-Device-Token", token)
+            }
+        }
+        return try {
+            if (conn.responseCode in 200..299) {
+                conn.inputStream.use { it.readBytes() }.takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn.disconnect()
+        }
     }
 
     fun uploadInstalledApps(

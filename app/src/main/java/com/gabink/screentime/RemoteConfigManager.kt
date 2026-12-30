@@ -27,6 +27,9 @@ object RemoteConfigManager {
     private const val KEY_SERVER_URL = "server_url"
     private const val KEY_DEVICE_TOKEN = "device_token"
     private const val KEY_DAILY_LIMIT_REACHED = "daily_limit_reached"
+    private const val KEY_NARRATOR_MODE = "narrator_mode"
+    private const val KEY_NARRATOR_VERSION = "narrator_version"
+    private const val KEY_NARRATOR_READY = "narrator_ready"
 
     private val _connectionState = MutableStateFlow(RemoteConnectionState())
     val connectionState: StateFlow<RemoteConnectionState> = _connectionState.asStateFlow()
@@ -113,6 +116,37 @@ object RemoteConfigManager {
     fun setDailyLimitReached(context: Context, reached: Boolean) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putBoolean(KEY_DAILY_LIMIT_REACHED, reached).apply()
+    }
+
+    fun getNarratorMode(context: Context): String {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_NARRATOR_MODE, "name").orEmpty()
+        return if (raw == "none") "none" else "name"
+    }
+
+    fun getNarratorVersion(context: Context): String {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_NARRATOR_VERSION, "").orEmpty()
+    }
+
+    fun isNarratorReady(context: Context): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_NARRATOR_READY, false)
+    }
+
+    fun saveNarratorConfig(context: Context, mode: String, version: String, ready: Boolean) {
+        val cleanMode = if (mode == "none") "none" else "name"
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString(KEY_NARRATOR_MODE, cleanMode)
+            .putString(KEY_NARRATOR_VERSION, version)
+            .putBoolean(KEY_NARRATOR_READY, ready)
+            .apply()
+    }
+
+    fun resolveNarratorName(context: Context, rawName: String?): String? {
+        if (getNarratorMode(context) == "none") return null
+        return rawName?.trim()?.takeIf { it.isNotEmpty() } ?: "Rara"
     }
 
     fun markError(context: Context, message: String) {

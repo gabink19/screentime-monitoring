@@ -27,6 +27,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+import narrator as narrator_lib
+
 HOST = os.environ.get("SCREENTIME_HOST", "0.0.0.0")
 PORT = int(os.environ.get("SCREENTIME_PORT", "8099"))
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -157,6 +159,7 @@ class ScreenTimeStore:
                     timer_remaining_ms INTEGER NOT NULL DEFAULT 0,
                     timer_total_ms INTEGER NOT NULL DEFAULT 0,
                     daily_limit_hours REAL NOT NULL DEFAULT 2.0,
+                    narrator_mode TEXT NOT NULL DEFAULT 'name',
                     locked_packages_json TEXT NOT NULL DEFAULT '[]',
                     policy_version INTEGER NOT NULL DEFAULT 1,
                     last_seen_at INTEGER NOT NULL DEFAULT 0,
@@ -219,6 +222,10 @@ class ScreenTimeStore:
                 row["name"]
                 for row in self._conn.execute("PRAGMA table_info(devices)").fetchall()
             }
+            if "narrator_mode" not in cols:
+                self._conn.execute(
+                    "ALTER TABLE devices ADD COLUMN narrator_mode TEXT NOT NULL DEFAULT 'name'"
+                )
             if "daily_limit_hours" not in cols:
                 self._conn.execute(
                     "ALTER TABLE devices ADD COLUMN daily_limit_hours REAL NOT NULL DEFAULT 2.0"
@@ -481,7 +488,7 @@ class ScreenTimeStore:
         today = local_date_str()
         with self._lock:
             dev = self._conn.execute(
-                "SELECT policy_version, locked_packages_json, daily_limit_hours FROM devices WHERE device_id = ?",
+                "SELECT policy_version, locked_packages_json, daily_limit_hours, narrator_mode FROM devices WHERE device_id = ?",
                 (device_id,),
             ).fetchone()
             if not dev:
@@ -492,6 +499,7 @@ class ScreenTimeStore:
                     "daily_limit_hours": DEFAULT_DAILY_LIMIT_HOURS,
                     "today_used_seconds": 0,
                     "daily_limit_reached": False,
+                    "narrator_mode": narrator_lib.DEFAULT_NARRATOR_MODE,
                 }
 
             cmd_rows = self._conn.execute(
@@ -531,6 +539,7 @@ class ScreenTimeStore:
                 "daily_limit_hours": limit_hours,
                 "today_used_seconds": today_used_seconds,
                 "daily_limit_reached": daily_limit_reached,
+                "narrator_mode": narrator_lib.normalize_mode(dev["narrator_mode"]),
                 "server_time": utc_now(),
             }
 
@@ -839,6 +848,33 @@ class ScreenTimeStore:
                 "created_at": now,
             }
 
+    def set_narrator_mode(self, device_id: str, mode: str) -> str | None:
+        if mode not in narrator_lib.NARRATOR_MODES:
+            raise ValueError("Mode narator harus 'name' (sebut nama Rara) atau 'none' (tanpa nama).")
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE devices SET narrator_mode = ? WHERE device_id = ?",
+                (mode, device_id),
+            )
+            if cur.rowcount == 0:
+                return None
+            label = "menyebut nama Rara" if mode == "name" else "tanpa menyebut nama"
+            self._log_unlocked(device_id, "SET_NARRATOR", f"Suara narator diatur: {label}")
+            self._conn.commit()
+            return mode
+
+    def get_narrator_mode(self, device_id: str) -> str:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT narrator_mode FROM devices WHERE device_id = ?", (device_id,)
+            ).fetchone()
+        return narrator_lib.normalize_mode(row["narrator_mode"] if row else None)
+
+    def list_narrator_modes(self) -> list[str]:
+        with self._lock:
+            rows = self._conn.execute("SELECT DISTINCT narrator_mode FROM devices").fetchall()
+        return [narrator_lib.normalize_mode(r["narrator_mode"]) for r in rows]
+
     def set_daily_limit_hours(self, device_id: str, hours: float) -> float | None:
         if hours < 0.5 or hours > 24.0:
             raise ValueError("Batas screen time harian harus antara 0.5 sampai 24 jam.")
@@ -937,7 +973,12 @@ class ScreenTimeStore:
         )
 
 
-def create_handler(store: ScreenTimeStore, notifier: DeviceNotifier, index_path: str = INDEX_PATH):
+def create_handler(
+    store: ScreenTimeStore,
+    notifier: DeviceNotifier,
+    index_path: str = INDEX_PATH,
+    narrator: narrator_lib.NarrationService | None = None,
+):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -959,6 +1000,14 @@ def create_handler(store: ScreenTimeStore, notifier: DeviceNotifier, index_path:
             if extra_headers:
                 for k, v in extra_headers.items():
                     self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def _send_bytes(self, status: int, content_type: str, raw: bytes) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "private, max-age=3600")
             self.end_headers()
             self.wfile.write(raw)
 
@@ -1027,6 +1076,34 @@ def create_handler(store: ScreenTimeStore, notifier: DeviceNotifier, index_path:
 
             if path in ("/", "/index.html"):
                 self._send_html(index_path)
+                return
+
+            if path == "/api/device/narration":
+                device = self._require_device()
+                if not device:
+                    return
+                if narrator is None or not narrator.is_configured():
+                    self._send_json(
+                        HTTPStatus.SERVICE_UNAVAILABLE,
+                        {"ok": False, "error": "Narator GetRun belum dikonfigurasi (GETRUN_API_KEY)."},
+                    )
+                    return
+                qs = parse_qs(parsed.query)
+                kind = (qs.get("kind", [""])[0] or "").strip()
+                try:
+                    minutes = int(qs.get("minutes", ["20"])[0])
+                except ValueError:
+                    minutes = 20
+                if kind not in narrator_lib.NARRATION_KINDS:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Jenis narasi tidak dikenal."})
+                    return
+                mode = narrator_lib.normalize_mode(store.get_narrator_mode(device["device_id"]))
+                try:
+                    audio = narrator.get_clip(kind, minutes, mode)
+                except narrator_lib.NarratorError as exc:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {"ok": False, "error": str(exc)})
+                    return
+                self._send_bytes(HTTPStatus.OK, "audio/mpeg", audio)
                 return
 
             if path == "/api/health":
@@ -1221,6 +1298,9 @@ def create_handler(store: ScreenTimeStore, notifier: DeviceNotifier, index_path:
                     sync_data = store.get_sync_payload(device_id)
                     store.update_device_heartbeat(device_id, body)
 
+                if narrator is not None:
+                    sync_data["narrator_version"] = narrator.version(sync_data.get("narrator_mode", "name"))
+                    sync_data["narrator_ready"] = narrator.is_configured()
                 self._send_json(HTTPStatus.OK, {"ok": True, **sync_data})
                 return
 
@@ -1351,6 +1431,29 @@ def create_handler(store: ScreenTimeStore, notifier: DeviceNotifier, index_path:
                     self._send_json(HTTPStatus.OK, {"ok": True, **updated})
                     return
 
+                if action == "narrator":
+                    mode = str(body.get("mode") or "").strip()
+                    try:
+                        saved_mode = store.set_narrator_mode(device_id, mode)
+                    except ValueError as exc:
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                        return
+                    if saved_mode is None:
+                        self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Perangkat tidak ditemukan."})
+                        return
+                    if narrator is not None:
+                        narrator.prewarm([saved_mode])
+                    notifier.notify(device_id)
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "narrator_mode": saved_mode,
+                            "narrator_ready": bool(narrator and narrator.is_configured()),
+                        },
+                    )
+                    return
+
                 if action == "daily-limit":
                     try:
                         hours = float(body.get("daily_limit_hours"))
@@ -1419,7 +1522,13 @@ def create_handler(store: ScreenTimeStore, notifier: DeviceNotifier, index_path:
 def main() -> None:
     store = ScreenTimeStore(DB_PATH)
     notifier = DeviceNotifier()
-    server = ThreadingHTTPServer((HOST, PORT), create_handler(store, notifier))
+    narrator = narrator_lib.NarrationService(
+        os.path.join(DATA_DIR, "narration"), os.path.join(BASE_DIR, ".env")
+    )
+    narrator.prewarm(store.list_narrator_modes() or [narrator_lib.DEFAULT_NARRATOR_MODE])
+    server = ThreadingHTTPServer((HOST, PORT), create_handler(store, notifier, INDEX_PATH, narrator))
+    state = "aktif" if narrator.is_configured() else "nonaktif (isi GETRUN_API_KEY di server/.env)"
+    print(f"[screentime] Narator GetRun {state}, suara: {narrator.voice()}", flush=True)
     print(f"[screentime] Parent Control Server listening on http://{HOST}:{PORT} (DB: {DB_PATH})", flush=True)
     try:
         server.serve_forever()

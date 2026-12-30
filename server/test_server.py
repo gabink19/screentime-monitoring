@@ -269,6 +269,78 @@ class ScreenTimeServerTest(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(sync4["commands"], [])
 
+        # 9. Narrator mode (sebut nama Rara / tanpa nama) tersimpan & ikut di payload sync
+        self.assertEqual(sync4["narrator_mode"], "name")
+        code, _ = self._req("/api/parent/devices/tab-anak-01/narrator", "POST", {"mode": "salah"})
+        self.assertEqual(code, 400)
+        code, nar = self._req("/api/parent/devices/tab-anak-01/narrator", "POST", {"mode": "none"})
+        self.assertEqual(code, 200)
+        self.assertEqual(nar["narrator_mode"], "none")
+        code, sync5 = self._req(
+            "/api/device/sync", "POST", {"known_policy_version": toggle["policy_version"]},
+            headers=dev_headers, use_parent=False,
+        )
+        self.assertEqual(sync5["narrator_mode"], "none")
+
+        # Tanpa GETRUN_API_KEY endpoint audio menjawab 503 (aplikasi memakai suara bawaan tablet)
+        code, _ = self._req("/api/device/narration?kind=time_up", headers=dev_headers, use_parent=False)
+        self.assertEqual(code, 503)
+
+
+class NarratorTest(unittest.TestCase):
+    def test_narration_text_with_and_without_name(self) -> None:
+        import narrator
+
+        self.assertEqual(
+            narrator.narration_text("start", 20, "name"),
+            "Halo Rara, waktu bermainnya dimulai ya, selama 20 menit. Selamat bermain!",
+        )
+        self.assertEqual(
+            narrator.narration_text("start", 20, "none"),
+            "Halo, waktu bermainnya dimulai ya, selama 20 menit. Selamat bermain!",
+        )
+        self.assertEqual(
+            narrator.narration_text("five_minutes", 5, "name"),
+            "Halo Rara, waktu bermainnya tinggal 5 menit lagi ya.",
+        )
+        self.assertEqual(
+            narrator.narration_text("time_up", 1, "none"),
+            "Waktu kamu sudah habis ya. Yuk istirahat dulu.",
+        )
+        self.assertNotIn("1 menit lagi", narrator.narration_text("five_minutes", 5, "none"))
+
+    def test_clip_is_generated_once_then_served_from_cache(self) -> None:
+        import narrator
+
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = os.path.join(tmp, ".env")
+            with open(env_path, "w", encoding="utf-8") as fh:
+                fh.write("GETRUN_API_KEY=test-key\nGETRUN_VOICE=Achernar\n")
+            service = narrator.NarrationService(os.path.join(tmp, "cache"), env_path)
+            calls: list[str] = []
+
+            def fake_generate(text: str) -> bytes:
+                calls.append(text)
+                return b"ID3-fake-mp3"
+
+            service._generate = fake_generate  # type: ignore[method-assign]
+            self.assertTrue(service.is_configured())
+            self.assertEqual(service.get_clip("start", 20, "name"), b"ID3-fake-mp3")
+            self.assertEqual(service.get_clip("start", 20, "name"), b"ID3-fake-mp3")
+            service.get_clip("start", 20, "none")
+            self.assertEqual(len(calls), 2)
+            self.assertNotEqual(service.version("name"), service.version("none"))
+
+    def test_missing_api_key_is_not_configured(self) -> None:
+        import narrator
+
+        with tempfile.TemporaryDirectory() as tmp:
+            service = narrator.NarrationService(os.path.join(tmp, "cache"), os.path.join(tmp, ".env"))
+            if "GETRUN_API_KEY" not in os.environ:
+                self.assertFalse(service.is_configured())
+                with self.assertRaises(narrator.NarratorError):
+                    service._generate("tes")
+
 
 if __name__ == "__main__":
     unittest.main()

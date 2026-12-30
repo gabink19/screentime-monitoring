@@ -216,6 +216,23 @@ class RemoteControlService : Service() {
                         response.dailyLimitReached
                     )
 
+                    val prevNarratorMode = RemoteConfigManager.getNarratorMode(this@RemoteControlService)
+                    val prevNarratorVer = RemoteConfigManager.getNarratorVersion(this@RemoteControlService)
+                    RemoteConfigManager.saveNarratorConfig(
+                        this@RemoteControlService,
+                        response.narratorMode,
+                        response.narratorVersion,
+                        response.narratorReady
+                    )
+                    if (response.narratorReady &&
+                        (response.narratorMode != prevNarratorMode ||
+                            response.narratorVersion != prevNarratorVer)
+                    ) {
+                        serviceScope.launch {
+                            NarrationCache.prefetchCommonClips(this@RemoteControlService)
+                        }
+                    }
+
                     val previousVersion = AppLockManager.getPolicyVersion(this@RemoteControlService)
                     if (response.policyVersion != previousVersion) {
                         AppLockManager.updatePolicy(
