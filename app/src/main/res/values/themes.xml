@@ -10,6 +10,14 @@
         <item name="android:windowLightStatusBar">true</item>
     </style>
 
+    <style name="Theme.ScreenTimeMonitoring.OvertimePopup" parent="Theme.ScreenTimeMonitoring">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowIsFloating">false</item>
+    </style>
+
     <style name="PinKeypadButton" parent="Widget.Material3.Button.UnelevatedButton">
         <item name="android:layout_width">76dp</item>
         <item name="android:layout_height">64dp</item>

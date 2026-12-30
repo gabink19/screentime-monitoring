@@ -26,6 +26,7 @@ object RemoteConfigManager {
     private const val KEY_DEVICE_ID = "device_id"
     private const val KEY_SERVER_URL = "server_url"
     private const val KEY_DEVICE_TOKEN = "device_token"
+    private const val KEY_DAILY_LIMIT_REACHED = "daily_limit_reached"
 
     private val _connectionState = MutableStateFlow(RemoteConnectionState())
     val connectionState: StateFlow<RemoteConnectionState> = _connectionState.asStateFlow()
@@ -102,6 +103,16 @@ object RemoteConfigManager {
             lastSyncEpochMs = System.currentTimeMillis(),
             lastError = ""
         )
+    }
+
+    fun isDailyLimitReached(context: Context): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_DAILY_LIMIT_REACHED, false)
+    }
+
+    fun setDailyLimitReached(context: Context, reached: Boolean) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(KEY_DAILY_LIMIT_REACHED, reached).apply()
     }
 
     fun markError(context: Context, message: String) {

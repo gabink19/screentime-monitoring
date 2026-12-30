@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class TimerUiState(
     val isRunning: Boolean = false,
+    val isPaused: Boolean = false,
     val isFinishing: Boolean = false,
     val totalMillis: Long = DEFAULT_MINUTES * 60_000L,
     val remainingMillis: Long = DEFAULT_MINUTES * 60_000L,
@@ -13,6 +14,7 @@ data class TimerUiState(
 ) {
     companion object {
         const val DEFAULT_MINUTES = 20
+        const val OVERTIME_MINUTES = 10
     }
 }
 
@@ -28,6 +30,7 @@ object TimerStateHolder {
         val millis = defaultMinutes * 60_000L
         _state.value = TimerUiState(
             isRunning = false,
+            isPaused = false,
             isFinishing = false,
             totalMillis = millis,
             remainingMillis = millis,

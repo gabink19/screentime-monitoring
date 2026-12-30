@@ -1,12 +1,15 @@
 package com.gabink.screentime
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.IBinder
 import android.os.PowerManager
@@ -33,11 +36,82 @@ class RemoteControlService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var syncJob: Job? = null
     private var appLockMonitorJob: Job? = null
+    private var handledUnlockForCurrentScreenOn = false
+
+    private val screenStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    handledUnlockForCurrentScreenOn = false
+                    val state = TimerStateHolder.state.value
+                    if (state.isRunning &&
+                        !state.isFinishing &&
+                        state.remainingMillis > TimerMilestoneTracker.FIVE_MINUTES_MS
+                    ) {
+                        val pauseIntent = Intent(this@RemoteControlService, ScreenTimeService::class.java).apply {
+                            action = ScreenTimeService.ACTION_PAUSE
+                        }
+                        ContextCompat.startForegroundService(this@RemoteControlService, pauseIntent)
+                    }
+                }
+
+                Intent.ACTION_USER_PRESENT -> {
+                    if (!handledUnlockForCurrentScreenOn) {
+                        handledUnlockForCurrentScreenOn = true
+                        handleScreenUnlocked()
+                    }
+                }
+
+                Intent.ACTION_SCREEN_ON -> {
+                    val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+                    if (km != null && !km.isKeyguardLocked && !handledUnlockForCurrentScreenOn) {
+                        handledUnlockForCurrentScreenOn = true
+                        handleScreenUnlocked()
+                    }
+                }
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
         AppLockManager.loadFromPrefs(this)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        registerReceiver(screenStateReceiver, filter)
+    }
+
+    private fun handleScreenUnlocked() {
+        val state = TimerStateHolder.state.value
+        if (state.isPaused) {
+            val resumeIntent = Intent(this, ScreenTimeService::class.java).apply {
+                action = ScreenTimeService.ACTION_RESUME
+            }
+            ContextCompat.startForegroundService(this, resumeIntent)
+            return
+        }
+        if (state.isRunning || state.isFinishing) return
+
+        if (RemoteConfigManager.isDailyLimitReached(this)) {
+            val popupIntent = Intent(this, OvertimePinActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP
+                )
+            }
+            startActivity(popupIntent)
+        } else {
+            val startIntent = Intent(this, ScreenTimeService::class.java).apply {
+                action = ScreenTimeService.ACTION_START
+                putExtra(ScreenTimeService.EXTRA_DURATION_MINUTES, TimerUiState.DEFAULT_MINUTES)
+            }
+            ContextCompat.startForegroundService(this, startIntent)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -137,6 +211,10 @@ class RemoteControlService : Service() {
                     )
                     backoffMs = 2_000L
                     RemoteConfigManager.markConnected(this@RemoteControlService)
+                    RemoteConfigManager.setDailyLimitReached(
+                        this@RemoteControlService,
+                        response.dailyLimitReached
+                    )
 
                     val previousVersion = AppLockManager.getPolicyVersion(this@RemoteControlService)
                     if (response.policyVersion != previousVersion) {
@@ -325,6 +403,11 @@ class RemoteControlService : Service() {
     }
 
     override fun onDestroy() {
+        try {
+            unregisterReceiver(screenStateReceiver)
+        } catch (_: IllegalArgumentException) {
+            // Receiver already unregistered.
+        }
         syncJob?.cancel()
         appLockMonitorJob?.cancel()
         serviceScope.cancel()

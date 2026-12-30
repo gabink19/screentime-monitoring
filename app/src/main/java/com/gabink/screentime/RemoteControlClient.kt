@@ -39,7 +39,8 @@ object RemoteControlClient {
     data class SyncResponse(
         val policyVersion: Int,
         val lockedPackages: Set<String>,
-        val commands: List<RemoteCommand>
+        val commands: List<RemoteCommand>,
+        val dailyLimitReached: Boolean = false
     )
 
     class UnauthorizedException(message: String) : IOException(message)
@@ -100,7 +101,8 @@ object RemoteControlClient {
         return SyncResponse(
             policyVersion = json.optInt("policy_version", 0),
             lockedPackages = jsonArrayToSet(json.optJSONArray("locked_packages")),
-            commands = commands
+            commands = commands,
+            dailyLimitReached = json.optBoolean("daily_limit_reached", false)
         )
     }
 

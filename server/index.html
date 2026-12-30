@@ -376,6 +376,148 @@
     }
     .log-item:last-child { border-bottom: none; }
 
+    /* Daily Screen Time Chart */
+    .st-chart-wrap {
+      position: relative;
+      margin-top: 16px;
+      padding: 16px 12px 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+    }
+    .st-chart {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+      align-items: end;
+      height: 170px;
+      padding-top: 24px;
+    }
+    .st-limit-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      border-top: 1.5px dashed #94A3B8;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .st-limit-tag {
+      position: absolute;
+      right: 4px;
+      top: -18px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #475569;
+      background: var(--surface);
+      padding: 1px 5px;
+      border-radius: 6px;
+    }
+    .st-bar-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: 100%;
+      justify-content: flex-end;
+      position: relative;
+      z-index: 2;
+      min-width: 0;
+    }
+    .st-bar-val {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 4px;
+      white-space: nowrap;
+    }
+    .st-bar-track {
+      width: 100%;
+      max-width: 38px;
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .st-bar-fill {
+      width: 100%;
+      min-height: 4px;
+      border-radius: 8px 8px 4px 4px;
+      transition: height 0.25s ease, background-color 0.2s ease;
+    }
+    .st-bar-stack {
+      width: 100%;
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 2px;
+    }
+    .st-bar-seg {
+      width: 100%;
+      min-height: 2px;
+      border-radius: 3px;
+      transition: background-color 0.2s ease;
+    }
+    .st-bar-seg:last-child {
+      border-radius: 6px 6px 3px 3px;
+    }
+    .st-bar-fill.status-normal, .st-bar-seg.status-normal { background: #16A34A; }
+    .st-bar-fill.status-warning, .st-bar-seg.status-warning { background: #F59E0B; }
+    .st-bar-fill.status-reached, .st-bar-seg.status-reached { background: #DC2626; }
+    .st-bar-label {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+      white-space: nowrap;
+    }
+    .st-bar-label.today {
+      color: var(--primary);
+      font-weight: 700;
+    }
+    .st-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .st-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .st-legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+    .st-alert-list {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .st-alert-item {
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .st-alert-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .st-alert-pill.warning { background: var(--warning-bg); color: var(--warning); }
+    .st-alert-pill.reached { background: var(--danger-soft); color: var(--danger); }
+
     /* Toast */
     .toast {
       position: fixed;
@@ -500,6 +642,33 @@
         </div>
       </div>
 
+      <!-- Daily Screen Time Chart & Limit Form -->
+      <div class="card">
+        <div class="row" style="justify-content:space-between; align-items:flex-start;">
+          <div>
+            <h3 style="font-size:16px;">📊 Screen Time Harian</h3>
+            <div class="muted" id="dailyScreenTimeSummary" style="margin-top:2px;">Memuat data penggunaan harian…</div>
+          </div>
+          <form id="dailyLimitForm" class="row" style="gap:6px;">
+            <input id="dailyLimitInput" class="input" type="number" min="0.5" max="24" step="0.5" value="2" style="width:86px; padding:8px 10px;" aria-label="Batas screen time harian (jam)" />
+            <span class="muted" style="font-weight:600;">jam/hari</span>
+            <button type="submit" class="btn btn-primary btn-sm">Simpan Batas</button>
+          </form>
+        </div>
+
+        <div class="st-chart-wrap">
+          <div id="dailyChart" class="st-chart">
+            <div class="muted" style="grid-column:1 / -1; text-align:center; align-self:center;">Memuat grafik…</div>
+          </div>
+        </div>
+
+        <div class="st-legend">
+          <span class="st-legend-item"><span class="st-legend-dot" style="background:#16A34A;"></span>Aman (&lt; 80%)</span>
+          <span class="st-legend-item"><span class="st-legend-dot" style="background:#F59E0B;"></span>Mendekati batas (80%–99%)</span>
+          <span class="st-legend-item"><span class="st-legend-dot" style="background:#DC2626;"></span>Mencapai / melebihi batas (≥ 100%)</span>
+        </div>
+      </div>
+
       <!-- Remote App Lock -->
       <div class="card">
         <div class="row" style="justify-content:space-between;">
@@ -573,6 +742,23 @@
     </div>
   </div>
 
+  <!-- SCREEN TIME ALERT MODAL -->
+  <div id="screenTimeAlertModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3 id="screenTimeAlertTitle">⚠️ Peringatan Screen Time Harian</h3>
+      <p id="screenTimeAlertDesc" class="muted" style="margin-top:6px;">
+        Penggunaan screen time hari ini sudah mendekati atau mencapai batas harian yang ditentukan.
+      </p>
+      <div id="screenTimeAlertList" class="st-alert-list"></div>
+      <div class="muted" style="margin-top:10px; font-size:12px;">
+        Tidak ada perlakuan otomatis di perangkat — ini hanya pengingat saat web dibuka.
+      </div>
+      <div class="row" style="justify-content:flex-end; margin-top:16px;">
+        <button type="button" class="btn btn-primary" id="btnCloseScreenTimeAlert">Mengerti</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
   <script>
@@ -583,6 +769,8 @@
       devices: [],
       selectedDeviceId: null,
       appsByDevice: {},
+      screenTimeByDevice: {},
+      alertCheckedOnOpen: false,
       pollHandle: null,
       tickHandle: null,
       lastFetchMs: Date.now()
@@ -670,6 +858,7 @@
       $("authGate").classList.add("hidden");
       $("dashboard").classList.remove("hidden");
       $("serverUrlLabel").textContent = `Server: ${state.serverUrl}`;
+      state.alertCheckedOnOpen = false;
       refreshDevices(true);
       clearInterval(state.pollHandle);
       state.pollHandle = setInterval(() => refreshDevices(false), 4000);
@@ -743,7 +932,15 @@
         renderDeviceTabs();
         renderSelectedDevice();
         if (loadDetails) {
-          await Promise.all([loadDeviceApps(state.selectedDeviceId), loadDeviceLogs(state.selectedDeviceId)]);
+          await Promise.all([
+            loadDeviceApps(state.selectedDeviceId),
+            loadDeviceLogs(state.selectedDeviceId),
+            loadScreenTime(state.selectedDeviceId)
+          ]);
+        }
+        if (!state.alertCheckedOnOpen) {
+          state.alertCheckedOnOpen = true;
+          maybeShowScreenTimeAlertModal();
         }
       } catch (e) {
         // silent on background poll
@@ -905,6 +1102,142 @@
         `).join("");
       } catch (_) {}
     }
+
+    function formatDurationShort(totalSec) {
+      const sec = Math.max(0, Math.round(totalSec || 0));
+      if (sec < 60) return sec > 0 ? `${sec}d` : "0m";
+      const totalMin = Math.floor(sec / 60);
+      const h = Math.floor(totalMin / 60);
+      const m = totalMin % 60;
+      if (h > 0) return m > 0 ? `${h}j ${m}m` : `${h}j`;
+      return `${m}m`;
+    }
+
+    async function loadScreenTime(deviceId) {
+      try {
+        const res = await api(`/api/parent/devices/${encodeURIComponent(deviceId)}/screen-time?days=7`);
+        state.screenTimeByDevice[deviceId] = res;
+        if (state.selectedDeviceId === deviceId) renderScreenTimeChart(res);
+      } catch (e) {
+        if (state.selectedDeviceId === deviceId) {
+          $("dailyChart").innerHTML = `<div class="muted" style="grid-column:1 / -1; text-align:center; align-self:center;">${escapeHtml(e.message)}</div>`;
+        }
+      }
+    }
+
+    function renderScreenTimeChart(data) {
+      if (!data || !Array.isArray(data.days)) return;
+      const limitHours = Number(data.daily_limit_hours || 2);
+      const limitSeconds = Math.max(1, limitHours * 3600);
+      $("dailyLimitInput").value = limitHours;
+
+      const todaySec = Number(data.today_used_seconds || 0);
+      const pct = Math.round((todaySec / limitSeconds) * 100);
+      const statusText = data.today_status === "reached"
+        ? "Mencapai batas"
+        : (data.today_status === "warning" ? "Mendekati batas" : "Aman");
+      $("dailyScreenTimeSummary").textContent =
+        `Hari ini: ${formatDurationShort(todaySec)} / ${limitHours} jam (${pct}% • ${statusText})`;
+
+      const maxSec = Math.max(limitSeconds, ...data.days.map((d) => Number(d.used_seconds || 0)));
+      const chartHeightPx = 120;
+      const limitBottomPx = Math.round((limitSeconds / maxSec) * chartHeightPx);
+
+      let html = `<div class="st-limit-line" style="bottom:${limitBottomPx + 24}px;"><span class="st-limit-tag">Max ${limitHours}j</span></div>`;
+      data.days.forEach((day, idx) => {
+        const sec = Number(day.used_seconds || 0);
+        const barPx = sec > 0 ? Math.max(6, Math.round((sec / maxSec) * chartHeightPx)) : 4;
+        const isToday = idx === data.days.length - 1;
+        const statusCls = `status-${escapeHtml(day.status || "normal")}`;
+        const sessions = Array.isArray(day.sessions) ? day.sessions : [];
+        let barInner = "";
+        if (sec > 0 && sessions.length > 0) {
+          const segHtml = sessions.map((s, sIdx) => {
+            const sDur = Number(s.seconds || 0);
+            const tStart = s.start_at ? new Date(s.start_at * 1000).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "";
+            const tEnd = s.end_at ? new Date(s.end_at * 1000).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "";
+            const tip = `Sesi ${sIdx + 1}: ${tStart}–${tEnd} (${formatDurationShort(sDur)})`;
+            return `<div class="st-bar-seg ${statusCls}" style="flex:${Math.max(1, sDur)} 1 0;" title="${escapeHtml(tip)}"></div>`;
+          }).join("");
+          barInner = `<div class="st-bar-stack" style="height:${barPx}px;">${segHtml}</div>`;
+        } else {
+          barInner = `<div class="st-bar-fill ${statusCls}" style="height:${barPx}px;"></div>`;
+        }
+        html += `
+          <div class="st-bar-col" title="${escapeHtml(day.date)}: ${formatDurationShort(sec)} (${sessions.length} sesi)">
+            <div class="st-bar-val">${formatDurationShort(sec)}</div>
+            <div class="st-bar-track" style="height:${chartHeightPx}px;">
+              ${barInner}
+            </div>
+            <div class="st-bar-label ${isToday ? "today" : ""}">${isToday ? "Hari ini" : escapeHtml(day.label)}</div>
+          </div>
+        `;
+      });
+      $("dailyChart").innerHTML = html;
+    }
+
+    function maybeShowScreenTimeAlertModal() {
+      const alerts = [];
+      state.devices.forEach((dev) => {
+        const limitHours = Number(dev.daily_limit_hours || 2);
+        const usedSec = Number(dev.today_used_seconds || 0);
+        const ratio = usedSec / Math.max(1, limitHours * 3600);
+        if (ratio >= 0.8) {
+          alerts.push({
+            name: dev.child_name ? `${dev.device_name} (${dev.child_name})` : dev.device_name,
+            usedSec,
+            limitHours,
+            pct: Math.round(ratio * 100),
+            status: ratio >= 1.0 ? "reached" : "warning"
+          });
+        }
+      });
+      if (alerts.length === 0) return;
+      const hasReached = alerts.some((a) => a.status === "reached");
+      $("screenTimeAlertTitle").textContent = hasReached
+        ? "🚨 Batas Screen Time Harian Tercapai!"
+        : "⚠️ Screen Time Harian Mendekati Batas";
+      $("screenTimeAlertDesc").textContent = hasReached
+        ? "Ada perangkat yang sudah mencapai atau melebihi batas screen time harian."
+        : "Ada perangkat yang penggunaan hariannya sudah mendekati batas maksimal (≥ 80%).";
+      $("screenTimeAlertList").innerHTML = alerts.map((a) => `
+        <div class="st-alert-item">
+          <div>
+            <div style="font-weight:700; font-size:14px;">${escapeHtml(a.name)}</div>
+            <div class="muted">${formatDurationShort(a.usedSec)} / ${a.limitHours} jam (${a.pct}%)</div>
+          </div>
+          <span class="st-alert-pill ${a.status}">${a.status === "reached" ? "Mencapai Batas" : "Mendekati Batas"}</span>
+        </div>
+      `).join("");
+      $("screenTimeAlertModal").classList.remove("hidden");
+    }
+
+    $("btnCloseScreenTimeAlert").addEventListener("click", () => {
+      $("screenTimeAlertModal").classList.add("hidden");
+    });
+
+    $("dailyLimitForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      const hours = Number($("dailyLimitInput").value);
+      if (!Number.isFinite(hours) || hours < 0.5 || hours > 24) {
+        showToast("Batas screen time harus antara 0.5 sampai 24 jam.");
+        return;
+      }
+      try {
+        const res = await api(`/api/parent/devices/${encodeURIComponent(dev.device_id)}/daily-limit`, {
+          method: "POST",
+          body: JSON.stringify({ daily_limit_hours: hours })
+        });
+        state.screenTimeByDevice[dev.device_id] = res;
+        renderScreenTimeChart(res);
+        showToast(`Batas harian disimpan: ${hours} jam/hari.`);
+        refreshDevices(false);
+      } catch (err) {
+        showToast("Gagal: " + err.message);
+      }
+    });
 
     function escapeHtml(str) {
       return String(str || "")

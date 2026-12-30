@@ -20,6 +20,7 @@ import socket
 import sqlite3
 import threading
 import time
+from datetime import datetime, timedelta
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -38,6 +39,15 @@ SESSION_TTL_SECONDS = 7 * 24 * 3600
 PAIRING_TTL_SECONDS = 10 * 60
 ONLINE_THRESHOLD_SECONDS = 40
 MAX_WAIT_SECONDS = 25
+DEFAULT_DAILY_LIMIT_HOURS = 2.0
+DAILY_USAGE_WARNING_RATIO = 0.80
+MAX_HEARTBEAT_DELTA_SECONDS = 120
+DAY_NAMES_ID = ("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
+
+
+def local_date_str(epoch_sec: int | None = None) -> str:
+    dt = datetime.fromtimestamp(epoch_sec) if epoch_sec is not None else datetime.now()
+    return dt.strftime("%Y-%m-%d")
 
 
 def utc_now() -> int:
@@ -146,10 +156,20 @@ class ScreenTimeStore:
                     timer_running INTEGER NOT NULL DEFAULT 0,
                     timer_remaining_ms INTEGER NOT NULL DEFAULT 0,
                     timer_total_ms INTEGER NOT NULL DEFAULT 0,
+                    daily_limit_hours REAL NOT NULL DEFAULT 2.0,
                     locked_packages_json TEXT NOT NULL DEFAULT '[]',
                     policy_version INTEGER NOT NULL DEFAULT 1,
                     last_seen_at INTEGER NOT NULL DEFAULT 0,
                     created_at INTEGER NOT NULL DEFAULT 0
+                );
+
+                CREATE TABLE IF NOT EXISTS daily_usage (
+                    device_id TEXT NOT NULL,
+                    usage_date TEXT NOT NULL,
+                    used_seconds INTEGER NOT NULL DEFAULT 0,
+                    updated_at INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (device_id, usage_date),
+                    FOREIGN KEY (device_id) REFERENCES devices(device_id) ON DELETE CASCADE
                 );
 
                 CREATE TABLE IF NOT EXISTS device_apps (
@@ -195,6 +215,14 @@ class ScreenTimeStore:
             )
             if not self._get_setting("session_secret"):
                 self._set_setting("session_secret", secrets.token_hex(32))
+            cols = {
+                row["name"]
+                for row in self._conn.execute("PRAGMA table_info(devices)").fetchall()
+            }
+            if "daily_limit_hours" not in cols:
+                self._conn.execute(
+                    "ALTER TABLE devices ADD COLUMN daily_limit_hours REAL NOT NULL DEFAULT 2.0"
+                )
             self._conn.commit()
 
     def close(self) -> None:
@@ -392,12 +420,30 @@ class ScreenTimeStore:
         now = utc_now()
         with self._lock:
             row = self._conn.execute(
-                "SELECT child_name FROM devices WHERE device_id = ?", (device_id,)
+                "SELECT child_name, last_seen_at, timer_running FROM devices WHERE device_id = ?",
+                (device_id,),
             ).fetchone()
             if not row:
                 return
             incoming_child = str(payload.get("user_name") or "").strip()
             final_child = incoming_child if incoming_child else row["child_name"]
+            is_timer_running = 1 if payload.get("timer_running") else 0
+            prev_last_seen = int(row["last_seen_at"] or 0)
+            prev_timer_running = int(row["timer_running"] or 0)
+            if prev_last_seen > 0 and (prev_timer_running or is_timer_running):
+                delta = now - prev_last_seen
+                if 0 < delta <= MAX_HEARTBEAT_DELTA_SECONDS:
+                    today = local_date_str(now)
+                    self._conn.execute(
+                        """
+                        INSERT INTO daily_usage (device_id, usage_date, used_seconds, updated_at)
+                        VALUES (?, ?, ?, ?)
+                        ON CONFLICT(device_id, usage_date) DO UPDATE SET
+                            used_seconds = daily_usage.used_seconds + excluded.used_seconds,
+                            updated_at = excluded.updated_at
+                        """,
+                        (device_id, today, delta, now),
+                    )
             self._conn.execute(
                 """
                 UPDATE devices
@@ -420,7 +466,7 @@ class ScreenTimeStore:
                     int(payload.get("battery_pct", -1)),
                     str(payload.get("foreground_package") or ""),
                     str(payload.get("foreground_app_label") or ""),
-                    1 if payload.get("timer_running") else 0,
+                    is_timer_running,
                     max(0, int(payload.get("timer_remaining_ms", 0))),
                     max(0, int(payload.get("timer_total_ms", 0))),
                     final_child,
@@ -432,13 +478,21 @@ class ScreenTimeStore:
             self._conn.commit()
 
     def get_sync_payload(self, device_id: str) -> dict[str, Any]:
+        today = local_date_str()
         with self._lock:
             dev = self._conn.execute(
-                "SELECT policy_version, locked_packages_json FROM devices WHERE device_id = ?",
+                "SELECT policy_version, locked_packages_json, daily_limit_hours FROM devices WHERE device_id = ?",
                 (device_id,),
             ).fetchone()
             if not dev:
-                return {"policy_version": 0, "locked_packages": [], "commands": []}
+                return {
+                    "policy_version": 0,
+                    "locked_packages": [],
+                    "commands": [],
+                    "daily_limit_hours": DEFAULT_DAILY_LIMIT_HOURS,
+                    "today_used_seconds": 0,
+                    "daily_limit_reached": False,
+                }
 
             cmd_rows = self._conn.execute(
                 """
@@ -465,10 +519,18 @@ class ScreenTimeStore:
                     }
                 )
 
+            limit_hours = float(dev["daily_limit_hours"] or DEFAULT_DAILY_LIMIT_HOURS)
+            usage_map, _ = self._compute_timer_usage_by_date(device_id, today)
+            today_used_seconds = int(usage_map.get(today, 0))
+            daily_limit_reached = today_used_seconds >= int(limit_hours * 3600)
+
             return {
                 "policy_version": int(dev["policy_version"]),
                 "locked_packages": json.loads(dev["locked_packages_json"] or "[]"),
                 "commands": commands,
+                "daily_limit_hours": limit_hours,
+                "today_used_seconds": today_used_seconds,
+                "daily_limit_reached": daily_limit_reached,
                 "server_time": utc_now(),
             }
 
@@ -522,8 +584,80 @@ class ScreenTimeStore:
 
     # --- Parent Actions ---
 
+    def _compute_timer_usage_by_date(
+        self, device_id: str, start_date_str: str
+    ) -> tuple[dict[str, int], dict[str, list[dict[str, int]]]]:
+        """Hitung durasi & daftar sesi per tanggal (YYYY-MM-DD) dari riwayat START_TIMER & STOP_TIMER."""
+        now = utc_now()
+        start_dt = datetime.strptime(start_date_str, "%Y-%m-%d")
+        # Ambil command mulai 1 hari sebelum start_date agar timer yang melintasi tengah malam ikut terhitung.
+        query_since = int((start_dt - timedelta(days=1)).timestamp())
+        rows = self._conn.execute(
+            """
+            SELECT command_type, payload_json, created_at, acked_at
+            FROM commands
+            WHERE device_id = ?
+              AND command_type IN ('START_TIMER', 'STOP_TIMER')
+              AND status = 'acked'
+              AND COALESCE(NULLIF(acked_at, 0), created_at) >= ?
+            ORDER BY COALESCE(NULLIF(acked_at, 0), created_at) ASC, id ASC
+            """,
+            (device_id, query_since),
+        ).fetchall()
+
+        sessions: list[tuple[int, int]] = []
+        active_start: int | None = None
+        active_planned_end: int | None = None
+
+        for row in rows:
+            ev_ts = int(row["acked_at"] or row["created_at"] or 0)
+            if ev_ts <= 0:
+                continue
+            ctype = row["command_type"]
+            if ctype == "START_TIMER":
+                if active_start is not None and active_planned_end is not None:
+                    sessions.append((active_start, min(active_planned_end, ev_ts, now)))
+                try:
+                    payload = json.loads(row["payload_json"] or "{}")
+                    minutes = max(0, int(payload.get("minutes") or 0))
+                except (ValueError, TypeError):
+                    minutes = 0
+                active_start = ev_ts
+                active_planned_end = ev_ts + minutes * 60
+            elif ctype == "STOP_TIMER":
+                if active_start is not None and active_planned_end is not None:
+                    sessions.append((active_start, min(active_planned_end, ev_ts, now)))
+                    active_start = None
+                    active_planned_end = None
+
+        if active_start is not None and active_planned_end is not None:
+            sessions.append((active_start, min(active_planned_end, now)))
+
+        usage_by_date: dict[str, int] = {}
+        sessions_by_date: dict[str, list[dict[str, int]]] = {}
+        for s_start, s_end in sessions:
+            if s_end <= s_start:
+                continue
+            cur = s_start
+            while cur < s_end:
+                cur_dt = datetime.fromtimestamp(cur)
+                next_midnight = int(
+                    (cur_dt.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)).timestamp()
+                )
+                seg_end = min(s_end, next_midnight)
+                date_key = cur_dt.strftime("%Y-%m-%d")
+                if date_key >= start_date_str:
+                    dur = seg_end - cur
+                    usage_by_date[date_key] = usage_by_date.get(date_key, 0) + dur
+                    sessions_by_date.setdefault(date_key, []).append(
+                        {"start_at": cur, "end_at": seg_end, "seconds": dur}
+                    )
+                cur = seg_end
+        return usage_by_date, sessions_by_date
+
     def list_devices(self) -> list[dict[str, Any]]:
         now = utc_now()
+        today = local_date_str(now)
         with self._lock:
             rows = self._conn.execute(
                 "SELECT * FROM devices ORDER BY created_at ASC"
@@ -539,6 +673,9 @@ class ScreenTimeStore:
                 d["accessibility_active"] = bool(d["accessibility_active"])
                 d["timer_running"] = bool(d["timer_running"])
                 d["online"] = (now - int(d["last_seen_at"])) <= ONLINE_THRESHOLD_SECONDS
+                d["daily_limit_hours"] = float(d.get("daily_limit_hours") or DEFAULT_DAILY_LIMIT_HOURS)
+                usage_map, _ = self._compute_timer_usage_by_date(d["device_id"], today)
+                d["today_used_seconds"] = int(usage_map.get(today, 0))
 
                 apps_count = self._conn.execute(
                     "SELECT COUNT(*) AS c FROM device_apps WHERE device_id = ?",
@@ -701,6 +838,74 @@ class ScreenTimeStore:
                 "status": "pending",
                 "created_at": now,
             }
+
+    def set_daily_limit_hours(self, device_id: str, hours: float) -> float | None:
+        if hours < 0.5 or hours > 24.0:
+            raise ValueError("Batas screen time harian harus antara 0.5 sampai 24 jam.")
+        clean_hours = round(float(hours), 2)
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE devices SET daily_limit_hours = ? WHERE device_id = ?",
+                (clean_hours, device_id),
+            )
+            if cur.rowcount == 0:
+                return None
+            self._log_unlocked(
+                device_id,
+                "SET_DAILY_LIMIT",
+                f"Batas screen time harian diatur ke {clean_hours:g} jam",
+            )
+            self._conn.commit()
+            return clean_hours
+
+    def get_daily_screen_time(self, device_id: str, days: int = 7) -> dict[str, Any] | None:
+        span = max(1, min(30, int(days)))
+        today_dt = datetime.now().date()
+        start_dt = today_dt - timedelta(days=span - 1)
+        start_str = start_dt.strftime("%Y-%m-%d")
+        with self._lock:
+            dev = self._conn.execute(
+                "SELECT device_id, daily_limit_hours FROM devices WHERE device_id = ?",
+                (device_id,),
+            ).fetchone()
+            if not dev:
+                return None
+            limit_hours = float(dev["daily_limit_hours"] or DEFAULT_DAILY_LIMIT_HOURS)
+            usage_map, sessions_map = self._compute_timer_usage_by_date(device_id, start_str)
+
+        limit_seconds = max(1.0, limit_hours * 3600.0)
+        series = []
+        for offset in range(span):
+            d = start_dt + timedelta(days=offset)
+            date_str = d.strftime("%Y-%m-%d")
+            used_sec = usage_map.get(date_str, 0)
+            ratio = used_sec / limit_seconds
+            if ratio >= 1.0:
+                status = "reached"
+            elif ratio >= DAILY_USAGE_WARNING_RATIO:
+                status = "warning"
+            else:
+                status = "normal"
+            series.append(
+                {
+                    "date": date_str,
+                    "label": f"{DAY_NAMES_ID[d.weekday()]}, {d.day}/{d.month}",
+                    "used_seconds": used_sec,
+                    "used_hours": round(used_sec / 3600.0, 2),
+                    "limit_hours": limit_hours,
+                    "ratio": round(ratio, 4),
+                    "status": status,
+                    "sessions": sessions_map.get(date_str, []),
+                }
+            )
+        today_entry = series[-1]
+        return {
+            "device_id": device_id,
+            "daily_limit_hours": limit_hours,
+            "today_used_seconds": today_entry["used_seconds"],
+            "today_status": today_entry["status"],
+            "days": series,
+        }
 
     def list_logs(self, device_id: str | None = None, limit: int = 30) -> list[dict[str, Any]]:
         with self._lock:
@@ -871,6 +1076,22 @@ def create_handler(store: ScreenTimeStore, notifier: DeviceNotifier, index_path:
                 if not self._require_parent():
                     return
                 self._send_json(HTTPStatus.OK, {"ok": True, "logs": store.list_logs(parts[3])})
+                return
+
+            # GET /api/parent/devices/<id>/screen-time
+            if len(parts) == 5 and parts[:3] == ["api", "parent", "devices"] and parts[4] == "screen-time":
+                if not self._require_parent():
+                    return
+                qs = parse_qs(parsed.query)
+                try:
+                    days = int(qs.get("days", ["7"])[0])
+                except ValueError:
+                    days = 7
+                summary = store.get_daily_screen_time(parts[3], days=days)
+                if summary is None:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Perangkat tidak ditemukan."})
+                    return
+                self._send_json(HTTPStatus.OK, {"ok": True, **summary})
                 return
 
             self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Endpoint tidak ditemukan."})
@@ -1128,6 +1349,25 @@ def create_handler(store: ScreenTimeStore, notifier: DeviceNotifier, index_path:
                         return
                     notifier.notify(device_id)
                     self._send_json(HTTPStatus.OK, {"ok": True, **updated})
+                    return
+
+                if action == "daily-limit":
+                    try:
+                        hours = float(body.get("daily_limit_hours"))
+                    except (TypeError, ValueError):
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Nilai jam tidak valid."})
+                        return
+                    try:
+                        saved = store.set_daily_limit_hours(device_id, hours)
+                    except ValueError as exc:
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                        return
+                    if saved is None:
+                        self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Perangkat tidak ditemukan."})
+                        return
+                    notifier.notify(device_id)
+                    summary = store.get_daily_screen_time(device_id, days=7)
+                    self._send_json(HTTPStatus.OK, {"ok": True, **(summary or {"daily_limit_hours": saved})})
                     return
 
             self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Endpoint tidak ditemukan."})

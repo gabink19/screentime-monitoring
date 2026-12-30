@@ -28,15 +28,6 @@ object NarrationMessages {
         }
     }
 
-    fun onOneMinuteLeft(rawName: String?): String {
-        val name = cleanName(rawName)
-        return if (name != null) {
-            "$name, yuk siap-siap selesai ya, waktu bermainnya tinggal 1 menit lagi."
-        } else {
-            "Yuk siap-siap selesai ya, waktu bermainnya tinggal 1 menit lagi."
-        }
-    }
-
     fun onTimeUp(rawName: String?): String {
         val name = cleanName(rawName)
         return if (name != null) {

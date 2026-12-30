@@ -10,14 +10,13 @@ import org.junit.Test
 class TimerMilestoneTrackerTest {
 
     @Test
-    fun defaultTwentyMinuteTimer_firesAllMilestonesOnce() {
+    fun defaultTwentyMinuteTimer_firesFiveMinuteAndTimeUpOnce_withoutOneMinuteWarning() {
         val tracker = TimerMilestoneTracker(20)
 
         assertNull(tracker.onTick(10 * 60_000L))
         assertEquals(Milestone.FIVE_MINUTES_LEFT, tracker.onTick(5 * 60_000L))
         assertNull(tracker.onTick(4 * 60_000L))
-
-        assertEquals(Milestone.ONE_MINUTE_LEFT, tracker.onTick(60_000L))
+        assertNull(tracker.onTick(60_000L))
         assertNull(tracker.onTick(30_000L))
 
         assertEquals(Milestone.TIME_UP, tracker.onTick(0L))
@@ -25,16 +24,16 @@ class TimerMilestoneTrackerTest {
     }
 
     @Test
-    fun fiveMinuteTimer_skipsFiveMinuteWarning_firesOneMinuteAndTimeUp() {
+    fun fiveMinuteTimer_skipsFiveMinuteWarning_firesTimeUpOnly() {
         val tracker = TimerMilestoneTracker(5)
 
         assertNull(tracker.onTick(5 * 60_000L))
-        assertEquals(Milestone.ONE_MINUTE_LEFT, tracker.onTick(60_000L))
+        assertNull(tracker.onTick(60_000L))
         assertEquals(Milestone.TIME_UP, tracker.onTick(0L))
     }
 
     @Test
-    fun oneMinuteTimer_skipsBothWarnings_firesTimeUpOnly() {
+    fun oneMinuteTimer_skipsFiveMinuteWarning_firesTimeUpOnly() {
         val tracker = TimerMilestoneTracker(1)
 
         assertNull(tracker.onTick(60_000L))
@@ -60,10 +59,6 @@ class TimerMilestoneTrackerTest {
             NarrationMessages.onFiveMinutesLeft("Zaki")
         )
         assertEquals(
-            "Zaki, yuk siap-siap selesai ya, waktu bermainnya tinggal 1 menit lagi.",
-            NarrationMessages.onOneMinuteLeft("Zaki")
-        )
-        assertEquals(
             "Zaki, waktu kamu sudah habis ya. Yuk istirahat dulu.",
             NarrationMessages.onTimeUp("Zaki")
         )
@@ -75,10 +70,6 @@ class TimerMilestoneTrackerTest {
         assertEquals(
             "Halo, waktu bermainnya tinggal 5 menit lagi ya.",
             NarrationMessages.onFiveMinutesLeft(null)
-        )
-        assertEquals(
-            "Yuk siap-siap selesai ya, waktu bermainnya tinggal 1 menit lagi.",
-            NarrationMessages.onOneMinuteLeft("")
         )
         assertEquals(
             "Waktu kamu sudah habis ya. Yuk istirahat dulu.",

@@ -201,6 +201,74 @@ class ScreenTimeServerTest(unittest.TestCase):
         )
         self.assertEqual(sync3["commands"], [])
 
+        # 8. Daily screen time limit & chart status (no enforcement command queued)
+        code, bad_limit = self._req(
+            "/api/parent/devices/tab-anak-01/daily-limit",
+            "POST",
+            {"daily_limit_hours": 0.1},
+        )
+        self.assertEqual(code, 400)
+
+        code, set_limit = self._req(
+            "/api/parent/devices/tab-anak-01/daily-limit",
+            "POST",
+            {"daily_limit_hours": 1.0},
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(set_limit["daily_limit_hours"], 1.0)
+        self.assertEqual(len(set_limit["days"]), 7)
+        self.assertEqual(set_limit["today_status"], "normal")
+
+        # Simulate timer history via START_TIMER & STOP_TIMER reaching >= 80% (50m = 3000s of 3600s) then >= 100%
+        now_ts = st_server.utc_now()
+        with self.store._lock:
+            self.store._conn.execute(
+                """
+                INSERT INTO commands (device_id, command_type, payload_json, status, created_at, acked_at)
+                VALUES (?, 'START_TIMER', '{"minutes": 60}', 'acked', ?, ?)
+                """,
+                ("tab-anak-01", now_ts - 4000, now_ts - 4000),
+            )
+            self.store._conn.execute(
+                """
+                INSERT INTO commands (device_id, command_type, payload_json, status, created_at, acked_at)
+                VALUES (?, 'STOP_TIMER', '{}', 'acked', ?, ?)
+                """,
+                ("tab-anak-01", now_ts - 1000, now_ts - 1000),
+            )
+            self.store._conn.commit()
+
+        code, warn_chart = self._req("/api/parent/devices/tab-anak-01/screen-time?days=7")
+        self.assertEqual(code, 200)
+        self.assertEqual(warn_chart["today_status"], "warning")
+        self.assertEqual(warn_chart["days"][-1]["status"], "warning")
+
+        with self.store._lock:
+            self.store._conn.execute(
+                """
+                INSERT INTO commands (device_id, command_type, payload_json, status, created_at, acked_at)
+                VALUES (?, 'START_TIMER', '{"minutes": 15}', 'acked', ?, ?)
+                """,
+                ("tab-anak-01", now_ts - 900, now_ts - 900),
+            )
+            self.store._conn.commit()
+
+        code, reached_chart = self._req("/api/parent/devices/tab-anak-01/screen-time?days=7")
+        self.assertEqual(code, 200)
+        self.assertEqual(reached_chart["today_status"], "reached")
+        self.assertEqual(len(reached_chart["days"][-1]["sessions"]), 2)
+
+        # Verify no automatic LOCK_SCREEN/STOP_TIMER command was queued
+        code, sync4 = self._req(
+            "/api/device/sync",
+            "POST",
+            {"known_policy_version": toggle["policy_version"], "timer_running": True},
+            headers=dev_headers,
+            use_parent=False,
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(sync4["commands"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,12 +25,14 @@ class ScreenTimeService : Service() {
     private var milestoneTracker: TimerMilestoneTracker? = null
     private var endElapsedMs: Long = 0L
     private var totalMillis: Long = 0L
+    private var pausedRemainingMs: Long = 0L
+    private var isPaused: Boolean = false
     private var currentUserName: String? = null
     private var isFinishing = false
 
     private val tickRunnable = object : Runnable {
         override fun run() {
-            if (isFinishing) return
+            if (isFinishing || isPaused) return
 
             val remainingMs = (endElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
             val tracker = milestoneTracker ?: return
@@ -38,6 +40,7 @@ class ScreenTimeService : Service() {
             TimerStateHolder.update(
                 TimerUiState(
                     isRunning = true,
+                    isPaused = false,
                     isFinishing = false,
                     totalMillis = totalMillis,
                     remainingMillis = remainingMs,
@@ -49,10 +52,6 @@ class ScreenTimeService : Service() {
             when (tracker.onTick(remainingMs)) {
                 TimerMilestoneTracker.Milestone.FIVE_MINUTES_LEFT -> {
                     voiceAnnouncer?.speak(NarrationMessages.onFiveMinutesLeft(currentUserName))
-                }
-
-                TimerMilestoneTracker.Milestone.ONE_MINUTE_LEFT -> {
-                    voiceAnnouncer?.speak(NarrationMessages.onOneMinuteLeft(currentUserName))
                 }
 
                 TimerMilestoneTracker.Milestone.TIME_UP -> {
@@ -80,6 +79,14 @@ class ScreenTimeService : Service() {
                 return START_NOT_STICKY
             }
 
+            ACTION_PAUSE -> {
+                pauseCountdownIfEligible()
+            }
+
+            ACTION_RESUME -> {
+                resumeCountdown()
+            }
+
             ACTION_START -> {
                 val minutes = intent.getIntExtra(
                     EXTRA_DURATION_MINUTES,
@@ -95,6 +102,8 @@ class ScreenTimeService : Service() {
     private fun startCountdown(minutes: Int, userName: String?) {
         handler.removeCallbacks(tickRunnable)
         isFinishing = false
+        isPaused = false
+        pausedRemainingMs = 0L
         currentUserName = userName?.trim()?.takeIf { it.isNotEmpty() }
 
         val tracker = TimerMilestoneTracker(minutes)
@@ -107,6 +116,7 @@ class ScreenTimeService : Service() {
         TimerStateHolder.update(
             TimerUiState(
                 isRunning = true,
+                isPaused = false,
                 isFinishing = false,
                 totalMillis = totalMillis,
                 remainingMillis = totalMillis,
@@ -115,6 +125,51 @@ class ScreenTimeService : Service() {
         )
 
         voiceAnnouncer?.speak(NarrationMessages.onStart(currentUserName, minutes))
+        handler.postDelayed(tickRunnable, TICK_INTERVAL_MS)
+    }
+
+    private fun pauseCountdownIfEligible() {
+        if (isFinishing || isPaused || endElapsedMs <= 0L) return
+        val remainingMs = (endElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        if (remainingMs <= TimerMilestoneTracker.FIVE_MINUTES_MS) return
+
+        handler.removeCallbacks(tickRunnable)
+        isPaused = true
+        pausedRemainingMs = remainingMs
+
+        TimerStateHolder.update(
+            TimerUiState(
+                isRunning = false,
+                isPaused = true,
+                isFinishing = false,
+                totalMillis = totalMillis,
+                remainingMillis = pausedRemainingMs,
+                userName = currentUserName.orEmpty()
+            )
+        )
+        updateNotification(pausedRemainingMs, paused = true)
+    }
+
+    private fun resumeCountdown() {
+        if (isFinishing || !isPaused || pausedRemainingMs <= 0L) return
+
+        handler.removeCallbacks(tickRunnable)
+        isPaused = false
+        endElapsedMs = SystemClock.elapsedRealtime() + pausedRemainingMs
+        milestoneTracker = TimerMilestoneTracker(pausedRemainingMs)
+
+        TimerStateHolder.update(
+            TimerUiState(
+                isRunning = true,
+                isPaused = false,
+                isFinishing = false,
+                totalMillis = totalMillis,
+                remainingMillis = pausedRemainingMs,
+                userName = currentUserName.orEmpty()
+            )
+        )
+        updateNotification(pausedRemainingMs, paused = false)
+        pausedRemainingMs = 0L
         handler.postDelayed(tickRunnable, TICK_INTERVAL_MS)
     }
 
@@ -152,6 +207,8 @@ class ScreenTimeService : Service() {
 
     private fun stopCountdown() {
         isFinishing = false
+        isPaused = false
+        pausedRemainingMs = 0L
         handler.removeCallbacks(tickRunnable)
         TimerStateHolder.reset()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -171,7 +228,7 @@ class ScreenTimeService : Service() {
         manager.createNotificationChannel(channel)
     }
 
-    private fun buildNotification(remainingMs: Long): Notification {
+    private fun buildNotification(remainingMs: Long, paused: Boolean = false): Notification {
         val openAppIntent = PendingIntent.getActivity(
             this,
             0,
@@ -181,19 +238,24 @@ class ScreenTimeService : Service() {
 
         val formatted = TimerMilestoneTracker.formatCountdown(remainingMs)
         val title = currentUserName?.let { "Waktu Bermain $it" } ?: getString(R.string.notif_title)
+        val text = if (paused) {
+            "Timer dijeda (sisa $formatted)"
+        } else {
+            getString(R.string.notif_content_remaining, formatted)
+        }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_timer_notification)
             .setContentTitle(title)
-            .setContentText(getString(R.string.notif_content_remaining, formatted))
+            .setContentText(text)
             .setContentIntent(openAppIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
     }
 
-    private fun updateNotification(remainingMs: Long) {
+    private fun updateNotification(remainingMs: Long, paused: Boolean = false) {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(NOTIFICATION_ID, buildNotification(remainingMs))
+        manager.notify(NOTIFICATION_ID, buildNotification(remainingMs, paused))
     }
 
     override fun onDestroy() {
@@ -208,6 +270,8 @@ class ScreenTimeService : Service() {
     companion object {
         const val ACTION_START = "com.gabink.screentime.action.START"
         const val ACTION_STOP = "com.gabink.screentime.action.STOP"
+        const val ACTION_PAUSE = "com.gabink.screentime.action.PAUSE"
+        const val ACTION_RESUME = "com.gabink.screentime.action.RESUME"
         const val EXTRA_DURATION_MINUTES = "extra_duration_minutes"
         const val EXTRA_USER_NAME = "extra_user_name"
         private const val CHANNEL_ID = "screentime_timer_channel"
