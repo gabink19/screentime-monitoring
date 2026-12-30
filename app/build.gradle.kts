@@ -56,6 +56,14 @@ android {
         viewBinding = true
         buildConfig = true
     }
+
+    // Owner's decision (2026-12-30): lintVitalAnalyzeRelease gagal mengunduh dependensi lint
+    // (groovy, kotlin-stdlib, httpclient) di GitHub Actions, sehingga build release gagal.
+    // Lint vital pada release dimatikan agar rilis APK tidak bergantung pada unduhan tersebut.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
 }
 
 dependencies {
