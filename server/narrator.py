@@ -38,7 +38,7 @@ NARRATOR_MODES = ("name", "none")
 DEFAULT_NARRATOR_MODE = "name"
 NARRATION_KINDS = ("start", "five_minutes", "time_up")
 # Klip yang dibuat lebih dulu agar saat dipakai anak sudah siap (menit timer umum).
-PREWARM_START_MINUTES = (20, 10)
+PREWARM_START_MINUTES = (1, 10, 20)
 TEXT_REVISION = "1"
 POLL_INTERVAL_SECONDS = 2.0
 POLL_TIMEOUT_SECONDS = 90.0

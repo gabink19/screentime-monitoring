@@ -108,7 +108,7 @@ class RemoteControlService : Service() {
         } else {
             val startIntent = Intent(this, ScreenTimeService::class.java).apply {
                 action = ScreenTimeService.ACTION_START
-                putExtra(ScreenTimeService.EXTRA_DURATION_MINUTES, TimerUiState.DEFAULT_MINUTES)
+                putExtra(ScreenTimeService.EXTRA_DURATION_MINUTES, TimerUiState.AUTO_START_MINUTES)
             }
             ContextCompat.startForegroundService(this, startIntent)
         }

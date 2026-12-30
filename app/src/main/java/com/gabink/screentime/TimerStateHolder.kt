@@ -14,6 +14,7 @@ data class TimerUiState(
 ) {
     companion object {
         const val DEFAULT_MINUTES = 20
+        const val AUTO_START_MINUTES = 1
         const val OVERTIME_MINUTES = 10
     }
 }
