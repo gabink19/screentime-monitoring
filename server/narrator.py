@@ -230,9 +230,15 @@ class NarrationService:
         urls = (result.get("output") or {}).get("urls") or []
         if not urls:
             raise NarratorError("Hasil task TTS tidak berisi URL audio.")
+        audio_url = urls[0]
         try:
-            with urllib.request.urlopen(urllib.request.Request(urls[0]), timeout=60) as resp:
+            dl_req = urllib.request.Request(audio_url)
+            if "getrun.id" in audio_url or "getcore.id" in audio_url:
+                dl_req.add_header("Authorization", f"Bearer {cfg['api_key']}")
+            with urllib.request.urlopen(dl_req, timeout=60) as resp:
                 audio = resp.read()
+        except urllib.error.HTTPError as exc:
+            raise NarratorError(f"Gagal mengunduh audio TTS ({audio_url}): HTTP {exc.code}") from exc
         except (urllib.error.URLError, TimeoutError) as exc:
             raise NarratorError(f"Gagal mengunduh audio TTS: {exc}") from exc
         if not audio:
