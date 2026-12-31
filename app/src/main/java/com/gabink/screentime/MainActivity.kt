@@ -9,7 +9,11 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
+import java.io.File
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -45,11 +49,24 @@ class MainActivity : AppCompatActivity() {
     private var activePinGateMode: PinGateMode? = null
     private var enteredPin = StringBuilder()
     private var pendingNewPin: String? = null
+    private var pendingInstallApkFile: File? = null
 
     private val adminLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
         refreshAdminBanner()
+    }
+
+    private val installPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val apkFile = pendingInstallApkFile ?: return@registerForActivityResult
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()) {
+            pendingInstallApkFile = null
+            launchApkInstaller(apkFile)
+        } else {
+            Toast.makeText(this, R.string.update_install_permission_needed, Toast.LENGTH_LONG).show()
+        }
     }
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -391,15 +408,113 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showUpdateAvailableDialog(release: GitHubUpdater.ReleaseInfo) {
-        MaterialAlertDialogBuilder(this)
+        val builder = MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.update_available_title, release.versionName))
             .setMessage(release.releaseNotes)
-            .setPositiveButton(R.string.update_open_release) { _, _ ->
-                val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(release.releasePageUrl))
-                startActivity(browserIntent)
-            }
             .setNegativeButton(R.string.update_later, null)
+
+        if (release.canDownloadInApp) {
+            builder
+                .setPositiveButton(R.string.update_download_and_install) { _, _ ->
+                    downloadAndInstallUpdate(release)
+                }
+                .setNeutralButton(R.string.update_open_browser) { _, _ ->
+                    openUrlInBrowser(release.releasePageUrl)
+                }
+        } else {
+            builder.setPositiveButton(R.string.update_open_release) { _, _ ->
+                openUrlInBrowser(release.releasePageUrl)
+            }
+        }
+        builder.show()
+    }
+
+    private fun downloadAndInstallUpdate(release: GitHubUpdater.ReleaseInfo) {
+        val padH = (24 * resources.displayMetrics.density).toInt()
+        val padV = (16 * resources.displayMetrics.density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(padH, padV, padH, padV)
+        }
+        val statusText = TextView(this).apply {
+            text = getString(R.string.update_downloading_indeterminate, release.versionName)
+        }
+        val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            isIndeterminate = release.apkSizeBytes <= 0L
+            setPadding(0, padV / 2, 0, 0)
+        }
+        container.addView(statusText)
+        container.addView(progressBar)
+
+        val progressDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.update_downloading_title)
+            .setView(container)
+            .setCancelable(false)
             .show()
+
+        lifecycleScope.launch {
+            val result = GitHubUpdater.downloadApk(this@MainActivity, release) { percent ->
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        progressBar.isIndeterminate = false
+                        progressBar.progress = percent
+                        statusText.text = getString(
+                            R.string.update_downloading_progress,
+                            release.versionName,
+                            percent
+                        )
+                    }
+                }
+            }
+            if (!isFinishing && !isDestroyed) {
+                progressDialog.dismiss()
+            }
+            result.onSuccess { apkFile ->
+                promptInstallApk(apkFile)
+            }.onFailure { err ->
+                MaterialAlertDialogBuilder(this@MainActivity)
+                    .setTitle(R.string.update_download_failed_title)
+                    .setMessage(err.localizedMessage ?: "Gagal mengunduh file APK.")
+                    .setPositiveButton(R.string.update_open_release) { _, _ ->
+                        openUrlInBrowser(release.releasePageUrl)
+                    }
+                    .setNegativeButton(R.string.update_close, null)
+                    .show()
+            }
+        }
+    }
+
+    private fun promptInstallApk(apkFile: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            pendingInstallApkFile = apkFile
+            Toast.makeText(this, R.string.update_install_permission_needed, Toast.LENGTH_LONG).show()
+            val settingsIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")
+            )
+            installPermissionLauncher.launch(settingsIntent)
+            return
+        }
+        launchApkInstaller(apkFile)
+    }
+
+    private fun launchApkInstaller(apkFile: File) {
+        try {
+            val installIntent = GitHubUpdater.createInstallIntent(this, apkFile)
+            startActivity(installIntent)
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                "Gagal membuka pemasang APK: ${e.localizedMessage ?: "error"}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun openUrlInBrowser(url: String) {
+        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        startActivity(browserIntent)
     }
 
     private fun startTimerFromInput() {

@@ -57,6 +57,42 @@ _release_cache_lock = threading.Lock()
 _release_cache: dict[str, Any] = {"ts": 0.0, "data": None}
 
 
+class _NoAuthCrossHostRedirectHandler(urllib_request.HTTPRedirectHandler):
+    """Strips Authorization header when redirecting to external storage hosts (e.g. GitHub S3)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new_req = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new_req is not None and urlparse(req.full_url).netloc != urlparse(newurl).netloc:
+            new_req.remove_header("Authorization")
+            new_req.unredirected_hdrs.pop("Authorization", None)
+        return new_req
+
+
+_github_opener = urllib_request.build_opener(_NoAuthCrossHostRedirectHandler())
+
+
+def _extract_apk_asset(payload: dict[str, Any]) -> dict[str, Any]:
+    assets = payload.get("assets")
+    if not isinstance(assets, list):
+        return {}
+    apk_assets = [
+        a for a in assets
+        if isinstance(a, dict) and str(a.get("name") or "").lower().endswith(".apk")
+    ]
+    if not apk_assets:
+        return {}
+    preferred = next(
+        (a for a in apk_assets if "release" in str(a.get("name") or "").lower()),
+        apk_assets[0],
+    )
+    return {
+        "apk_asset_id": preferred.get("id"),
+        "apk_name": str(preferred.get("name") or "screentime-update.apk").strip(),
+        "apk_size": int(preferred.get("size") or 0),
+        "apk_download_url": str(preferred.get("browser_download_url") or "").strip(),
+    }
+
+
 def _get_github_token() -> str:
     env_token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
     if env_token:
@@ -130,6 +166,7 @@ def fetch_latest_github_release() -> tuple[int, dict[str, Any]]:
             "html_url": GITHUB_RELEASES_PAGE,
         }
 
+    apk_info = _extract_apk_asset(payload)
     data = {
         "ok": True,
         "tag_name": tag_name,
@@ -137,11 +174,62 @@ def fetch_latest_github_release() -> tuple[int, dict[str, Any]]:
         "release_notes": str(payload.get("body") or "").strip() or "Pembaruan aplikasi tersedia.",
         "html_url": str(payload.get("html_url") or "").strip() or GITHUB_RELEASES_PAGE,
         "published_at": str(payload.get("published_at") or "").strip(),
+        "apk_ready": bool(apk_info.get("apk_asset_id") or apk_info.get("apk_download_url")),
+        **apk_info,
     }
     with _release_cache_lock:
         _release_cache["ts"] = now
         _release_cache["data"] = data
     return HTTPStatus.OK, data
+
+
+def download_latest_github_apk() -> tuple[int, dict[str, Any] | tuple[str, bytes]]:
+    """Downloads the APK asset for the latest GitHub release using optional server GITHUB_TOKEN."""
+    status, data = fetch_latest_github_release()
+    if status != HTTPStatus.OK or not data.get("ok"):
+        return status, data
+
+    token = _get_github_token()
+    asset_id = data.get("apk_asset_id")
+    apk_name = str(data.get("apk_name") or "screentime-update.apk")
+    download_url = str(data.get("apk_download_url") or "").strip()
+
+    if token and asset_id:
+        url = f"https://api.github.com/repos/{GITHUB_REPO_OWNER}/{GITHUB_REPO_NAME}/releases/assets/{asset_id}"
+        headers = {
+            "Accept": "application/octet-stream",
+            "User-Agent": "ScreenTimeMonitoring-Server",
+            "Authorization": f"Bearer {token}",
+        }
+    elif download_url:
+        url = download_url
+        headers = {
+            "Accept": "application/octet-stream",
+            "User-Agent": "ScreenTimeMonitoring-Server",
+        }
+    else:
+        return HTTPStatus.NOT_FOUND, {
+            "ok": False,
+            "error": "File APK belum tersedia pada rilis terbaru GitHub.",
+        }
+
+    req = urllib_request.Request(url, headers=headers, method="GET")
+    try:
+        with _github_opener.open(req, timeout=120) as resp:
+            apk_bytes = resp.read()
+        if not apk_bytes:
+            return HTTPStatus.BAD_GATEWAY, {"ok": False, "error": "File APK kosong."}
+        return HTTPStatus.OK, (apk_name, apk_bytes)
+    except urllib_error.HTTPError as exc:
+        return HTTPStatus.BAD_GATEWAY, {
+            "ok": False,
+            "error": f"Gagal mengunduh APK dari GitHub (HTTP {exc.code}).",
+        }
+    except Exception as exc:
+        return HTTPStatus.BAD_GATEWAY, {
+            "ok": False,
+            "error": f"Gagal mengunduh APK dari GitHub: {exc}",
+        }
 
 
 def local_date_str(epoch_sec: int | None = None) -> str:
@@ -1201,6 +1289,24 @@ def create_handler(
                     self._send_json(HTTPStatus.BAD_GATEWAY, {"ok": False, "error": str(exc)})
                     return
                 self._send_bytes(HTTPStatus.OK, "audio/mpeg", audio)
+                return
+
+            if path == "/api/device/latest-release/apk":
+                device = self._require_device()
+                if not device:
+                    return
+                status, result = download_latest_github_apk()
+                if status != HTTPStatus.OK or isinstance(result, dict):
+                    self._send_json(status, result)
+                    return
+                apk_name, apk_bytes = result
+                safe_name = os.path.basename(apk_name).replace('"', "") or "screentime-update.apk"
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/vnd.android.package-archive")
+                self.send_header("Content-Disposition", f'attachment; filename="{safe_name}"')
+                self.send_header("Content-Length", str(len(apk_bytes)))
+                self.end_headers()
+                self.wfile.write(apk_bytes)
                 return
 
             if path == "/api/device/latest-release":
