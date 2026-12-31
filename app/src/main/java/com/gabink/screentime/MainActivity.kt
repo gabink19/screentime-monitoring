@@ -355,7 +355,7 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, R.string.update_checking, Toast.LENGTH_SHORT).show()
 
         lifecycleScope.launch {
-            val result = GitHubUpdater.checkForUpdate(BuildConfig.VERSION_NAME)
+            val result = GitHubUpdater.checkForUpdate(this@MainActivity, BuildConfig.VERSION_NAME)
             binding.btnCheckUpdate.isEnabled = true
 
             when (result) {
@@ -372,10 +372,22 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 is GitHubUpdater.CheckResult.Error -> {
-                    Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
+                    showUpdateErrorDialog(result.message, result.releasePageUrl)
                 }
             }
         }
+    }
+
+    private fun showUpdateErrorDialog(message: String, releasePageUrl: String) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.update_check_failed_title)
+            .setMessage(message)
+            .setPositiveButton(R.string.update_open_release) { _, _ ->
+                val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(releasePageUrl))
+                startActivity(browserIntent)
+            }
+            .setNegativeButton(R.string.update_close, null)
+            .show()
     }
 
     private fun showUpdateAvailableDialog(release: GitHubUpdater.ReleaseInfo) {

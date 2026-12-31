@@ -25,6 +25,8 @@ from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
+from urllib import error as urllib_error
+from urllib import request as urllib_request
 from urllib.parse import parse_qs, urlparse
 
 import narrator as narrator_lib
@@ -46,6 +48,100 @@ DAILY_USAGE_WARNING_RATIO = 0.80
 MAX_HEARTBEAT_DELTA_SECONDS = 120
 ALLOWED_TIMER_MINUTES = (10, 20, 30, 40, 50, 60)
 DAY_NAMES_ID = ("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
+GITHUB_REPO_OWNER = "gabink19"
+GITHUB_REPO_NAME = "screentime-monitoring"
+GITHUB_RELEASES_PAGE = f"https://github.com/{GITHUB_REPO_OWNER}/{GITHUB_REPO_NAME}/releases"
+GITHUB_RELEASE_CACHE_TTL_SECONDS = 60
+
+_release_cache_lock = threading.Lock()
+_release_cache: dict[str, Any] = {"ts": 0.0, "data": None}
+
+
+def _get_github_token() -> str:
+    env_token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+    if env_token:
+        return env_token
+    env_file = narrator_lib.load_env_file(os.path.join(BASE_DIR, ".env"))
+    return (env_file.get("GITHUB_TOKEN") or env_file.get("GH_TOKEN") or "").strip()
+
+
+def _github_get_json(url: str, token: str) -> tuple[int, Any]:
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "ScreenTimeMonitoring-Server",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib_request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib_request.urlopen(req, timeout=10) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            return resp.status, json.loads(raw)
+    except urllib_error.HTTPError as exc:
+        return exc.code, None
+
+
+def fetch_latest_github_release() -> tuple[int, dict[str, Any]]:
+    """Checks GitHub Releases for ScreenTime Monitoring with optional GITHUB_TOKEN."""
+    now = time.monotonic()
+    with _release_cache_lock:
+        cached = _release_cache.get("data")
+        if cached is not None and (now - _release_cache.get("ts", 0.0)) < GITHUB_RELEASE_CACHE_TTL_SECONDS:
+            return HTTPStatus.OK, cached
+
+    token = _get_github_token()
+    base_api = f"https://api.github.com/repos/{GITHUB_REPO_OWNER}/{GITHUB_REPO_NAME}"
+    try:
+        code, payload = _github_get_json(f"{base_api}/releases/latest", token)
+        if code == 404:
+            code, list_payload = _github_get_json(f"{base_api}/releases?per_page=1", token)
+            if code in range(200, 300) and isinstance(list_payload, list) and list_payload:
+                payload = list_payload[0]
+            else:
+                msg = (
+                    "Rilis GitHub tidak ditemukan atau repo bersifat private. "
+                    "Atur GITHUB_TOKEN di server/.env atau jadikan repo public."
+                    if code == 404
+                    else f"Gagal mengecek rilis GitHub (HTTP {code})."
+                )
+                return HTTPStatus.BAD_GATEWAY, {
+                    "ok": False,
+                    "error": msg,
+                    "html_url": GITHUB_RELEASES_PAGE,
+                }
+        elif code not in range(200, 300) or not isinstance(payload, dict):
+            return HTTPStatus.BAD_GATEWAY, {
+                "ok": False,
+                "error": f"Gagal mengecek rilis GitHub (HTTP {code}).",
+                "html_url": GITHUB_RELEASES_PAGE,
+            }
+    except Exception as exc:
+        return HTTPStatus.BAD_GATEWAY, {
+            "ok": False,
+            "error": f"Gagal terhubung ke GitHub: {exc}",
+            "html_url": GITHUB_RELEASES_PAGE,
+        }
+
+    tag_name = str(payload.get("tag_name") or "").strip()
+    if not tag_name:
+        return HTTPStatus.BAD_GATEWAY, {
+            "ok": False,
+            "error": "Tag rilis GitHub tidak ditemukan.",
+            "html_url": GITHUB_RELEASES_PAGE,
+        }
+
+    data = {
+        "ok": True,
+        "tag_name": tag_name,
+        "version_name": tag_name.lstrip("vV"),
+        "release_notes": str(payload.get("body") or "").strip() or "Pembaruan aplikasi tersedia.",
+        "html_url": str(payload.get("html_url") or "").strip() or GITHUB_RELEASES_PAGE,
+        "published_at": str(payload.get("published_at") or "").strip(),
+    }
+    with _release_cache_lock:
+        _release_cache["ts"] = now
+        _release_cache["data"] = data
+    return HTTPStatus.OK, data
 
 
 def local_date_str(epoch_sec: int | None = None) -> str:
@@ -1105,6 +1201,14 @@ def create_handler(
                     self._send_json(HTTPStatus.BAD_GATEWAY, {"ok": False, "error": str(exc)})
                     return
                 self._send_bytes(HTTPStatus.OK, "audio/mpeg", audio)
+                return
+
+            if path == "/api/device/latest-release":
+                device = self._require_device()
+                if not device:
+                    return
+                status, payload = fetch_latest_github_release()
+                self._send_json(status, payload)
                 return
 
             if path == "/api/health":

@@ -58,6 +58,8 @@
     <string name="update_available_title">Update Tersedia (v%1$s)</string>
     <string name="update_open_release">Buka Halaman Rilis</string>
     <string name="update_later">Nanti</string>
+    <string name="update_check_failed_title">Gagal Mengecek Update</string>
+    <string name="update_close">Tutup</string>
 
     <!-- Usage Access, Overlay & App Lock -->
     <string name="applock_perm_inactive_title">Izin Kunci Aplikasi Belum Lengkap</string>
