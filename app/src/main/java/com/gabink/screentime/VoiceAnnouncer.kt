@@ -266,8 +266,8 @@ class VoiceAnnouncer(context: Context) : TextToSpeech.OnInitListener {
         private const val FALLBACK_TIMEOUT_MS = 6000L
         private const val MEDIA_FALLBACK_TIMEOUT_MS = 12000L
 
-        // Owner's decision (2026-12-31): Kecilkan volume suara peringatan (MP3, TTS, dan chime) ke 50%.
-        internal const val WARNING_VOLUME = 0.5f
-        internal const val WARNING_CHIME_VOLUME = 40
+        // Owner's decision (2026-12-31): Kecilkan volume suara peringatan (MP3, TTS, dan chime) ke 20%.
+        internal const val WARNING_VOLUME = 0.2f
+        internal const val WARNING_CHIME_VOLUME = 20
     }
 }
