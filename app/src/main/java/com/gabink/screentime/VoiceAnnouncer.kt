@@ -6,6 +6,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.ToneGenerator
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -117,6 +118,7 @@ class VoiceAnnouncer(context: Context) : TextToSpeech.OnInitListener {
         try {
             val mp = MediaPlayer().apply {
                 setAudioAttributes(speechAttributes)
+                setVolume(WARNING_VOLUME, WARNING_VOLUME)
                 setDataSource(file.absolutePath)
                 setOnCompletionListener {
                     stopMediaPlayer()
@@ -202,7 +204,10 @@ class VoiceAnnouncer(context: Context) : TextToSpeech.OnInitListener {
             mainHandler.postDelayed({ finishUtterance(utteranceId) }, FALLBACK_TIMEOUT_MS)
         }
 
-        val status = engine.speak(text, TextToSpeech.QUEUE_ADD, null, utteranceId)
+        val params = Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, WARNING_VOLUME)
+        }
+        val status = engine.speak(text, TextToSpeech.QUEUE_ADD, params, utteranceId)
         if (status == TextToSpeech.ERROR) {
             finishUtterance(utteranceId)
         }
@@ -237,7 +242,7 @@ class VoiceAnnouncer(context: Context) : TextToSpeech.OnInitListener {
 
     private fun playChime() {
         try {
-            val tone = ToneGenerator(AudioManager.STREAM_ALARM, 80)
+            val tone = ToneGenerator(AudioManager.STREAM_ALARM, WARNING_CHIME_VOLUME)
             tone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
             mainHandler.postDelayed({ tone.release() }, 250L)
         } catch (_: RuntimeException) {
@@ -260,5 +265,9 @@ class VoiceAnnouncer(context: Context) : TextToSpeech.OnInitListener {
     companion object {
         private const val FALLBACK_TIMEOUT_MS = 6000L
         private const val MEDIA_FALLBACK_TIMEOUT_MS = 12000L
+
+        // Owner's decision (2026-12-31): Kecilkan volume suara peringatan (MP3, TTS, dan chime) ke 50%.
+        internal const val WARNING_VOLUME = 0.5f
+        internal const val WARNING_CHIME_VOLUME = 40
     }
 }
